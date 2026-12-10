@@ -4,6 +4,7 @@ import { doc, getDoc } from 'firebase/firestore';
 import { db } from '@/config/firebase';
 import { colors } from '@/theme/colors';
 import { logger } from '@/utils/logger';
+import { fontFor } from '@/theme/fonts';
 
 // In-memory cache to avoid duplicate fetches in the same session
 const photoCache: Record<string, string | null> = {};
@@ -75,6 +76,7 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
         color: '#fff',
         fontSize: size * 0.45,
         fontWeight: '700',
+        fontFamily: fontFor('700'),
     };
 
     if (photo) {

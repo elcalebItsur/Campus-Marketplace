@@ -23,6 +23,10 @@ import {
     doc,
 } from 'firebase/firestore';
 import { db } from '@/config/firebase';
+import { fontFor } from '@/theme/fonts';
+import { radius } from '@/theme/tokens';
+import { formatPrice } from '@/utils/text';
+import { formatDayLabel } from '@/utils/date';
 
 /** Format a timestamp for display inside the chat */
 function formatMsgTime(iso: string): string {
@@ -38,11 +42,7 @@ function isSameSender(a?: ChatMessage, b?: ChatMessage) {
 function groupMessagesByDate(messages: ChatMessage[]) {
     const groups: { date: string; messages: ChatMessage[] }[] = [];
     messages.forEach(msg => {
-        const date = new Date(msg.createdAt).toLocaleDateString('es-MX', {
-            weekday: 'long',
-            day: 'numeric',
-            month: 'long'
-        });
+        const date = formatDayLabel(new Date(msg.createdAt));
         const lastGroup = groups[groups.length - 1];
         if (lastGroup && lastGroup.date === date) {
             lastGroup.messages.push(msg);
@@ -215,32 +215,15 @@ export default function ChatRoomScreen() {
                                 userName={getOtherName()} 
                                 size={34} 
                                 initialPhoto={getOtherPhoto()} 
-                                style={{ borderWidth: 2, borderColor: 'rgba(255,255,255,0.25)' }}
                             />
                             <View>
                                 <Text style={styles.headerName}>
                                     {getOtherName()}
                                 </Text>
-                                {chat && (
-                                    <Text style={styles.headerProduct} numberOfLines={1}>
-                                        📦 {chat.productTitle}
-                                    </Text>
-                                )}
                             </View>
                         </TouchableOpacity>
                     ),
-                    headerTintColor: colors.textOnDark,
-                    headerRight: () => chat ? (
-                        <TouchableOpacity 
-                            style={styles.headerPricePill}
-                            onPress={() => router.push(`/products/${chat.productId}`)}
-                        >
-                            <Text style={styles.headerPriceText}>
-                                ${chat.productPrice.toFixed(2)}
-                            </Text>
-                            <Ionicons name="chevron-forward" size={14} color="rgba(255,255,255,0.7)" />
-                        </TouchableOpacity>
-                    ) : null,
+                    headerTintColor: colors.primary,
                 }}
             />
 
@@ -255,6 +238,8 @@ export default function ChatRoomScreen() {
                         style={styles.productStrip}
                         onPress={() => router.push(`/products/${chat.productId}`)}
                         activeOpacity={0.7}
+                        accessibilityRole="link"
+                        accessibilityLabel={`Ver producto: ${chat.productTitle}, ${formatPrice(chat.productPrice)}`}
                     >
                         {chat.productImage ? (
                             <Image 
@@ -270,7 +255,7 @@ export default function ChatRoomScreen() {
                             <Text style={styles.productStripText} numberOfLines={1}>
                                 {chat.productTitle}
                             </Text>
-                            <Text style={styles.productStripPrice}>${chat.productPrice.toFixed(2)}</Text>
+                            <Text style={styles.productStripPrice}>{formatPrice(chat.productPrice)}</Text>
                         </View>
                         <View style={styles.viewProductBtn}>
                             <Text style={styles.viewProductText}>Ver producto</Text>
@@ -283,16 +268,16 @@ export default function ChatRoomScreen() {
                 {loading ? (
                     <View style={styles.center}>
                         <ActivityIndicator color={colors.primary} size="large" />
-                        <Text style={styles.loadingText}>Cargando mensajes...</Text>
+                        <Text style={styles.loadingText}>Cargando mensajes…</Text>
                     </View>
                 ) : messages.length === 0 ? (
                     <View style={styles.center}>
                         <View style={styles.emptyIconWrap}>
                             <Ionicons name="chatbubble-ellipses-outline" size={52} color={colors.primary} />
                         </View>
-                        <Text style={styles.emptyTitle}>¡Inicia la conversación!</Text>
+                        <Text style={styles.emptyTitle}>Todavía no hay mensajes</Text>
                         <Text style={styles.emptyText}>
-                            Envía un mensaje al vendedor sobre este producto 👋
+                            Pregunta por el producto o propón dónde verse en la escuela.
                         </Text>
                     </View>
                 ) : (
@@ -331,8 +316,9 @@ export default function ChatRoomScreen() {
                             style={styles.textInput}
                             value={text}
                             onChangeText={setText}
-                            placeholder="Escribe un mensaje..."
-                            placeholderTextColor={colors.textMuted}
+                            placeholder="Escribe un mensaje"
+                            placeholderTextColor={colors.placeholder}
+                            accessibilityLabel="Mensaje"
                             multiline
                             maxLength={1000}
                             returnKeyType="send"
@@ -345,6 +331,9 @@ export default function ChatRoomScreen() {
                         onPress={handleSend}
                         disabled={!text.trim() || sending}
                         activeOpacity={0.7}
+                        accessibilityRole="button"
+                        accessibilityLabel="Enviar mensaje"
+                        accessibilityState={{ disabled: !text.trim() || sending, busy: sending }}
                     >
                         {sending
                             ? <ActivityIndicator size="small" color="#fff" />
@@ -391,29 +380,9 @@ const styles = StyleSheet.create({
         flex: 1,
     },
     headerName: {
-        fontWeight: '700',
-        color: colors.textOnDark,
+        color: colors.text,
         fontSize: 16,
-    },
-    headerProduct: {
-        fontSize: 12,
-        color: 'rgba(255,255,255,0.6)',
-        maxWidth: 180,
-    },
-    headerPricePill: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 4,
-        backgroundColor: 'rgba(255,255,255,0.15)',
-        borderRadius: 20,
-        paddingHorizontal: 12,
-        paddingVertical: 6,
-        marginRight: 4,
-    },
-    headerPriceText: {
-        color: '#fff',
-        fontSize: 13,
-        fontWeight: '700',
+        fontFamily: fontFor('700'),
     },
 
     // ─── Product strip ───────────────────────────────────────────────────
@@ -423,19 +392,9 @@ const styles = StyleSheet.create({
         gap: 12,
         backgroundColor: colors.surface,
         paddingHorizontal: 16,
-        paddingVertical: 12,
+        paddingVertical: 10,
         borderBottomWidth: 1,
         borderBottomColor: colors.border,
-        ...Platform.select({
-            android: { elevation: 2 },
-            ios: {
-                shadowColor: '#000',
-                shadowOffset: { width: 0, height: 2 },
-                shadowOpacity: 0.04,
-                shadowRadius: 4,
-            },
-        }),
-        zIndex: 10,
     },
     productStripThumb: {
         width: 44,
@@ -452,11 +411,13 @@ const styles = StyleSheet.create({
     productStripText: {
         fontSize: 14,
         fontWeight: '700',
+        fontFamily: fontFor('700'),
         color: colors.text,
     },
     productStripPrice: {
         fontSize: 13,
         fontWeight: '700',
+        fontFamily: fontFor('700'),
         color: colors.primary,
         marginTop: 1,
     },
@@ -472,6 +433,7 @@ const styles = StyleSheet.create({
     viewProductText: {
         fontSize: 12,
         fontWeight: '700',
+        fontFamily: fontFor('700'),
         color: colors.primary,
     },
 
@@ -498,10 +460,9 @@ const styles = StyleSheet.create({
         }),
     },
     dateHeaderText: {
-        fontSize: 12,
-        fontWeight: '600',
-        color: colors.textMuted,
-        textTransform: 'capitalize',
+        fontSize: 13,
+        fontFamily: fontFor('600'),
+        color: colors.textSecondary,
     },
 
     // ─── Messages ─────────────────────────────────────────────────────────
@@ -524,6 +485,7 @@ const styles = StyleSheet.create({
     msgSenderName: {
         fontSize: 12,
         fontWeight: '700',
+        fontFamily: fontFor('700'),
         color: colors.textSecondary,
         marginBottom: 3,
         marginLeft: 4,
@@ -559,6 +521,7 @@ const styles = StyleSheet.create({
 
     bubbleText: {
         fontSize: 15,
+        fontFamily: fontFor(),
         color: colors.text,
         lineHeight: 22,
     },
@@ -571,7 +534,8 @@ const styles = StyleSheet.create({
         marginTop: 4,
     },
     bubbleTime: {
-        fontSize: 11,
+        fontSize: 12,
+        fontFamily: fontFor(),
         color: colors.textMuted,
     },
     bubbleTimeMe: { color: 'rgba(255,255,255,0.55)' },
@@ -595,36 +559,29 @@ const styles = StyleSheet.create({
     },
     inputWrapper: {
         flex: 1,
-        backgroundColor: colors.backgroundAlt,
-        borderRadius: 24,
+        backgroundColor: colors.surface,
+        borderRadius: radius.lg,
         borderWidth: 1,
-        borderColor: colors.border,
+        borderColor: colors.borderStrong,
     },
     textInput: {
-        paddingHorizontal: 18,
+        paddingHorizontal: 16,
         paddingVertical: Platform.OS === 'android' ? 10 : 12,
         maxHeight: 120,
-        fontSize: 15,
+        fontSize: 16,
+        fontFamily: fontFor(),
         color: colors.text,
         lineHeight: 22,
+        ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null),
     },
     sendBtn: {
         width: 46,
         height: 46,
-        borderRadius: 23,
+        borderRadius: radius.pill,
         backgroundColor: colors.primary,
         justifyContent: 'center',
         alignItems: 'center',
         marginBottom: Platform.OS === 'android' ? 2 : 0,
-        ...Platform.select({
-            android: { elevation: 3 },
-            ios: {
-                shadowColor: colors.primary,
-                shadowOffset: { width: 0, height: 4 },
-                shadowOpacity: 0.35,
-                shadowRadius: 8,
-            },
-        }),
     },
     sendBtnDisabled: { opacity: 0.35 },
 });

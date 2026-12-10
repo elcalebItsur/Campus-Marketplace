@@ -19,6 +19,9 @@ import { AppInput } from '@/components/ui/AppInput';
 import { createProduct } from '@/services/productService';
 import { useAuth } from '@/context/AuthContext';
 import { ProductCondition } from '@/types/product';
+import { fontFor } from '@/theme/fonts';
+import { formatPrice } from '@/utils/text';
+import { useTabBarSpace } from '@/hooks/useTabBarSpace';
 
 const CATEGORIES: { key: string; label: string; icon: ComponentProps<typeof Ionicons>['name'] }[] = [
     { key: 'libros', label: 'Libros', icon: 'book-outline' },
@@ -37,6 +40,7 @@ const CONDITIONS: { key: ProductCondition; label: string; desc: string }[] = [
 ];
 
 export default function PublishScreen() {
+    const tabBarSpace = useTabBarSpace();
     const [title, setTitle] = useState('');
     const [price, setPrice] = useState('');
     const [description, setDescription] = useState('');
@@ -145,7 +149,7 @@ export default function PublishScreen() {
         // ── Confirmation dialog (works on web + native) ──
         const confirmed = await showConfirm(
             'Confirmar publicación',
-            `¿Deseas publicar "${title}" por $${parsedPrice.toFixed(2)}?`,
+            `¿Deseas publicar "${title}" por ${formatPrice(parsedPrice)}?`,
             'Publicar',
         );
         if (!confirmed) return;
@@ -200,7 +204,7 @@ export default function PublishScreen() {
                     styles.scrollContent,
                     {
                         paddingTop: getSafeTopInset(insets.top) + 16,
-                        paddingBottom: isMobileWeb ? (70 + getSafeBottomInset(insets.bottom)) : Math.max(insets.bottom + 80, 100)
+                        paddingBottom: tabBarSpace
                     }
                 ]}
                 keyboardShouldPersistTaps="handled"
@@ -266,7 +270,7 @@ export default function PublishScreen() {
 
                     <AppInput
                         ref={stockRef}
-                        label="Stock / Unidades disponibles *"
+                        label="Cantidad disponible *"
                         value={stock}
                         onChangeText={setStock}
                         placeholder="1"
@@ -447,6 +451,7 @@ const styles = StyleSheet.create({
         color: '#fff',
         fontSize: 12,
         fontWeight: '600',
+        fontFamily: fontFor('600'),
     },
 
     // ── Upload banner ──────────────────────────────────────────────────
@@ -464,6 +469,7 @@ const styles = StyleSheet.create({
         ...typography.presets.body,
         color: colors.info,
         fontWeight: '600',
+        fontFamily: fontFor('600'),
     },
 
     // ── Sections ───────────────────────────────────────────────────────
@@ -483,7 +489,7 @@ const styles = StyleSheet.create({
         color: colors.text,
         marginBottom: 14,
     },
-    currencyIcon: { fontSize: 16, fontWeight: '700', color: colors.textSecondary },
+    currencyIcon: { fontSize: 16, fontWeight: '700', fontFamily: fontFor('700'), color: colors.textSecondary },
 
     conditionGrid: { gap: 8 },
     conditionChip: {
@@ -502,7 +508,7 @@ const styles = StyleSheet.create({
         borderColor: colors.primary,
     },
     conditionLabel: { ...typography.presets.bodyMedium, color: colors.textSecondary },
-    conditionLabelActive: { color: colors.primary, fontWeight: '700' },
+    conditionLabelActive: { color: colors.primary, fontWeight: '700', fontFamily: fontFor('700') },
     conditionDesc: { ...typography.presets.caption, color: colors.textMuted },
 
     categoryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
@@ -523,7 +529,7 @@ const styles = StyleSheet.create({
     },
 
     categoryLabel: { ...typography.presets.label, color: colors.textSecondary },
-    categoryLabelActive: { color: colors.primary, fontWeight: '700' },
+    categoryLabelActive: { color: colors.primary, fontWeight: '700', fontFamily: fontFor('700') },
 
     publishBtn: { marginTop: 4 },
 });

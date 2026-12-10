@@ -12,6 +12,7 @@ import { ProductCard } from '@/components/product/ProductCard';
 import { colors } from '@/theme/colors';
 import { typography } from '@/theme/typography';
 import { useAuth } from '@/context/AuthContext';
+import { fontFor } from '@/theme/fonts';
 
 export default function MyProductsScreen() {
     const [products, setProducts] = useState<Product[]>([]);
@@ -139,6 +140,7 @@ const styles = StyleSheet.create({
     summaryValue: {
         fontSize: 22,
         fontWeight: '800',
+        fontFamily: fontFor('800'),
         color: colors.primary,
     },
     summaryLabel: {
@@ -165,7 +167,7 @@ const styles = StyleSheet.create({
         color: colors.textMuted,
         marginTop: 8,
     },
-    emptyEmoji: { fontSize: 52 },
+    emptyEmoji: { fontSize: 52, fontFamily: fontFor() },
     emptyTitle: {
         ...typography.presets.sectionTitle,
         color: colors.text,
@@ -190,5 +192,6 @@ const styles = StyleSheet.create({
         color: '#fff',
         fontWeight: '700',
         fontSize: 15,
+        fontFamily: fontFor('700'),
     },
 });

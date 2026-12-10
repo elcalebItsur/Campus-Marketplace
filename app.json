@@ -61,7 +61,8 @@
           "photosPermission": "Necesitamos acceso a tu galería para seleccionar fotos de productos.",
           "cameraPermission": "Necesitamos acceso a tu cámara para tomar fotos de productos."
         }
-      ]
+      ],
+      "expo-font"
     ]
   }
 }

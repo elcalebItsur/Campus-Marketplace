@@ -12,6 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors } from '@/theme/colors';
 import { typography } from '@/theme/typography';
 import { addReview, AddReviewParams } from '@/services/reviewService';
+import { fontFor } from '@/theme/fonts';
 
 interface Props {
     visible: boolean;
@@ -228,7 +229,7 @@ const styles = StyleSheet.create({
         marginBottom: 20,
     },
     infoText: { ...typography.presets.body, color: colors.textSecondary, flex: 1 },
-    infoBold: { fontWeight: '700', color: colors.text },
+    infoBold: { fontWeight: '700', fontFamily: fontFor('700'), color: colors.text },
     label: {
         ...typography.presets.label,
         color: colors.textSecondary,
@@ -252,6 +253,7 @@ const styles = StyleSheet.create({
         borderRadius: 12,
         padding: 14,
         fontSize: 15,
+        fontFamily: fontFor(),
         color: colors.text,
         minHeight: 100,
         backgroundColor: colors.inputBg,
@@ -281,5 +283,5 @@ const styles = StyleSheet.create({
         marginBottom: 8,
     },
     submitBtnDisabled: { opacity: 0.45 },
-    submitText: { color: '#fff', fontSize: 16, fontWeight: '700' },
+    submitText: { color: '#fff', fontSize: 16, fontWeight: '700', fontFamily: fontFor('700') },
 });

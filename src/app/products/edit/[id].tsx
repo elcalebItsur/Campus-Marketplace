@@ -18,6 +18,7 @@ import { useAuth } from '@/context/AuthContext';
 import { ProductCondition, Product } from '@/types/product';
 import { uploadImage } from '@/services/storageService';
 import { logger } from '@/utils/logger';
+import { fontFor } from '@/theme/fonts';
 
 const CATEGORIES: { key: string; label: string; icon: ComponentProps<typeof Ionicons>['name'] }[] = [
     { key: 'libros', label: 'Libros', icon: 'book-outline' },
@@ -271,7 +272,7 @@ export default function EditProductScreen() {
 
                     <AppInput
                         ref={stockRef}
-                        label="Stock / Unidades disponibles *"
+                        label="Cantidad disponible *"
                         value={stock}
                         onChangeText={setStock}
                         placeholder="1"
@@ -404,7 +405,7 @@ const styles = StyleSheet.create({
         paddingVertical: 8,
         borderRadius: 20,
     },
-    editOverlayText: { color: '#fff', fontSize: 13, fontWeight: '700' },
+    editOverlayText: { color: '#fff', fontSize: 13, fontWeight: '700', fontFamily: fontFor('700') },
 
     section: {
         backgroundColor: colors.surface,
@@ -418,7 +419,7 @@ const styles = StyleSheet.create({
         elevation: 2,
     },
     sectionTitle: { ...typography.presets.sectionTitle, color: colors.text, marginBottom: 14 },
-    currencyIcon: { fontSize: 16, fontWeight: '700', color: colors.textSecondary },
+    currencyIcon: { fontSize: 16, fontWeight: '700', fontFamily: fontFor('700'), color: colors.textSecondary },
 
     conditionGrid: { gap: 8 },
     conditionChip: {
@@ -433,7 +434,7 @@ const styles = StyleSheet.create({
     },
     conditionChipActive: { backgroundColor: colors.primaryLight + '15', borderColor: colors.primary },
     conditionLabel: { ...typography.presets.bodyMedium, color: colors.textSecondary },
-    conditionLabelActive: { color: colors.primary, fontWeight: '700' },
+    conditionLabelActive: { color: colors.primary, fontWeight: '700', fontFamily: fontFor('700') },
     conditionDesc: { ...typography.presets.caption, color: colors.textMuted },
 
     categoryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
@@ -449,7 +450,7 @@ const styles = StyleSheet.create({
     },
     categoryChipActive: { backgroundColor: colors.primaryLight + '15', borderColor: colors.primary },
     categoryLabel: { ...typography.presets.label, color: colors.textSecondary },
-    categoryLabelActive: { color: colors.primary, fontWeight: '700' },
+    categoryLabelActive: { color: colors.primary, fontWeight: '700', fontFamily: fontFor('700') },
 
     saveBtn: { marginTop: 8 },
 });

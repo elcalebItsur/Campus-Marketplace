@@ -11,6 +11,9 @@ import { typography } from '@/theme/typography';
 import { useAuth } from '@/context/AuthContext';
 import { Chat } from '@/types/chat';
 import { subscribeToChats, markChatAsRead } from '@/services/chatService';
+import { fontFor } from '@/theme/fonts';
+import { formatPrice } from '@/utils/text';
+import { useTabBarSpace } from '@/hooks/useTabBarSpace';
 
 function formatTime(iso: string): string {
     const d = new Date(iso);
@@ -23,6 +26,7 @@ function formatTime(iso: string): string {
 }
 
 export default function ChatsScreen() {
+    const tabBarSpace = useTabBarSpace();
     const { user } = useAuth();
     const router = useRouter();
     const [chats, setChats] = useState<Chat[]>([]);
@@ -92,7 +96,7 @@ export default function ChatsScreen() {
                     <View style={styles.chatProductRow}>
                         <Ionicons name="cube-outline" size={11} color={colors.textSecondary} />
                         <Text style={styles.chatProductTitle} numberOfLines={1}>
-                            {item.productTitle} · ${item.productPrice.toFixed(2)}
+                            {item.productTitle} · {formatPrice(item.productPrice)}
                         </Text>
                     </View>
 
@@ -144,7 +148,7 @@ export default function ChatsScreen() {
             keyExtractor={c => c.id}
             renderItem={renderItem}
             style={styles.list}
-            contentContainerStyle={styles.listContent}
+            contentContainerStyle={[styles.listContent, { paddingBottom: tabBarSpace }]}
             ItemSeparatorComponent={() => <View style={styles.separator} />}
         />
     );
@@ -184,14 +188,14 @@ const styles = StyleSheet.create({
     },
     chatContent: { flex: 1, gap: 3 },
     chatHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-    chatName: { fontSize: 16, fontWeight: '600', color: colors.text, flex: 1, marginRight: 8 },
-    chatNameBold: { fontWeight: '800' },
-    chatTime: { fontSize: 12, color: colors.textMuted },
+    chatName: { fontSize: 16, fontWeight: '600', fontFamily: fontFor('600'), color: colors.text, flex: 1, marginRight: 8 },
+    chatNameBold: { fontWeight: '800', fontFamily: fontFor('800') },
+    chatTime: { fontSize: 12, fontFamily: fontFor(), color: colors.textMuted },
     chatProductRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-    chatProductTitle: { fontSize: 12, color: colors.textSecondary, flex: 1 },
+    chatProductTitle: { fontSize: 12, fontFamily: fontFor(), color: colors.textSecondary, flex: 1 },
     lastMsgRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    lastMsg: { fontSize: 14, color: colors.textMuted, flex: 1, lineHeight: 20 },
-    lastMsgBold: { fontWeight: '700', color: colors.text },
+    lastMsg: { fontSize: 14, fontFamily: fontFor(), color: colors.textMuted, flex: 1, lineHeight: 20 },
+    lastMsgBold: { fontWeight: '700', fontFamily: fontFor('700'), color: colors.text },
     badge: {
         backgroundColor: colors.primary,
         borderRadius: 12,
@@ -201,6 +205,6 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         paddingHorizontal: 6,
     },
-    badgeText: { color: '#fff', fontSize: 11, fontWeight: '800' },
+    badgeText: { color: '#fff', fontSize: 12, fontWeight: '800', fontFamily: fontFor('800') },
     separator: { height: 1, backgroundColor: colors.border, marginLeft: 82, opacity: 0.6 },
 });

@@ -3,15 +3,17 @@ import { Tabs, useRouter, useSegments } from 'expo-router';
 import { NativeTabs, Icon, Label, Badge } from 'expo-router/unstable-native-tabs';
 import { Ionicons } from '@expo/vector-icons';
 import { View, Text, StyleSheet, Platform, useWindowDimensions, TouchableOpacity, Linking } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '@/theme/colors';
 import { typography } from '@/theme/typography';
-import { getSafeBottomInset } from '@/utils/pwa';
+import { GlassSurface } from '@/components/ui/GlassSurface';
+import { FLOATING_TAB_BAR_HEIGHT, useTabBarOffset } from '@/hooks/useTabBarSpace';
+import { elevation, radius } from '@/theme/tokens';
 import { useAuth } from '@/context/AuthContext';
 import { subscribeToChats } from '@/services/chatService';
 import { subscribeToNotifications } from '@/services/notificationService';
 import { Chat } from '@/types/chat';
 import { AppNotification } from '@/types/notification';
+import { fontFor } from '@/theme/fonts';
 
 export default function TabLayout() {
     const { user, school } = useAuth();
@@ -19,7 +21,7 @@ export default function TabLayout() {
     const [unreadNotifs, setUnreadNotifs] = useState(0);
 
     const { width } = useWindowDimensions();
-    const insets = useSafeAreaInsets();
+    const tabBarOffset = useTabBarOffset();
     const isDesktopWeb = Platform.OS === 'web' && width > 800;
     const isMobileWeb = Platform.OS === 'web' && width <= 800;
     const router = useRouter();
@@ -121,45 +123,35 @@ export default function TabLayout() {
         <Tabs
             screenOptions={{
                 headerShown: true,
-                headerStyle: {
-                    backgroundColor: colors.primary,
-                    elevation: 0,
-                    shadowOpacity: 0,
-                },
-                headerTintColor: colors.textOnDark,
-                headerTitleStyle: {
-                    fontWeight: '700',
-                    fontSize: 18,
-                    letterSpacing: -0.3,
-                },
+                headerStyle: { backgroundColor: colors.surface },
+                headerShadowVisible: false,
+                headerTintColor: colors.primary,
+                headerTitleStyle: { fontSize: 17, fontFamily: fontFor('700'), color: colors.text },
                 tabBarActiveTintColor: colors.primary,
                 tabBarInactiveTintColor: colors.textMuted,
+                tabBarHideOnKeyboard: true,
+                // Barra flotante de cristal: el contenido pasa por detrás y se desenfoca
+                tabBarBackground: () => <GlassSurface style={StyleSheet.absoluteFill} />,
                 tabBarStyle: {
                     display: isDesktopWeb ? 'none' : 'flex',
-                    backgroundColor: colors.surface,
+                    position: 'absolute',
+                    left: 12,
+                    right: 12,
+                    bottom: tabBarOffset,
+                    height: FLOATING_TAB_BAR_HEIGHT,
+                    paddingTop: 6,
+                    paddingBottom: 6,
                     borderTopWidth: 0,
-                    ...Platform.select({
-                        android: { elevation: 8 },
-                        web: { boxShadow: '0 -4px 16px rgba(0,0,0,0.08)' },
-                    }),
-                    paddingTop: 8,
-                    // Explicit height calculation is critical so React Navigation doesn't clip our labels
-                    height: Platform.OS === 'web'
-                        ? (62 + (isMobileWeb ? getSafeBottomInset(insets.bottom) : 0))
-                        : (62 + insets.bottom),
-                    paddingBottom: Platform.OS === 'web'
-                        ? (isMobileWeb ? getSafeBottomInset(insets.bottom) : 0)
-                        : insets.bottom,
+                    borderRadius: radius.lg,
+                    backgroundColor: 'transparent',
+                    overflow: 'hidden',
+                    ...elevation.floating,
                 },
+                tabBarItemStyle: { borderRadius: radius.md },
                 tabBarLabelStyle: {
-                    fontSize: 11,
-                    fontWeight: '600',
-                    marginTop: 3,
-                    marginBottom: Platform.OS === 'ios' ? 0 : 4,
-                    letterSpacing: 0.1,
-                },
-                tabBarIconStyle: {
-                    marginTop: 0,
+                    fontSize: 12,
+                    fontFamily: fontFor('600'),
+                    marginTop: 2,
                 },
             }}
         >
@@ -181,18 +173,11 @@ export default function TabLayout() {
             <Tabs.Screen
                 name="publish"
                 options={{
-                    title: 'Nueva Publicación',
+                    title: 'Nueva publicación',
                     tabBarLabel: 'Vender',
                     tabBarIcon: ({ focused }) => (
-                        <View style={[
-                            styles.publishIcon,
-                            focused && styles.publishIconActive,
-                        ]}>
-                            <Ionicons
-                                name="add"
-                                size={28}
-                                color={focused ? colors.primary : colors.textOnDark}
-                            />
+                        <View style={[styles.publishIcon, focused && styles.publishIconActive]}>
+                            <Ionicons name="add" size={22} color={colors.primary} />
                         </View>
                     ),
                 }}
@@ -200,7 +185,7 @@ export default function TabLayout() {
             <Tabs.Screen
                 name="chats"
                 options={{
-                    title: 'Mensajes',
+                    title: 'Chats',
                     tabBarLabel: 'Chats',
                     tabBarIcon: ({ color, focused }) => (
                         <View>
@@ -223,7 +208,7 @@ export default function TabLayout() {
             <Tabs.Screen
                 name="profile"
                 options={{
-                    title: 'Mi Perfil',
+                    title: 'Mi perfil',
                     tabBarLabel: 'Perfil',
                     tabBarIcon: ({ color, focused }) => (
                         <View>
@@ -293,7 +278,7 @@ export default function TabLayout() {
                         <SidebarItem
                             name="profile"
                             icon="person"
-                            label="Mi Perfil"
+                            label="Mi perfil"
                             focused={currentTab === 'profile'}
                             badge={unreadNotifs}
                             route="/(tabs)/profile"
@@ -321,7 +306,7 @@ export default function TabLayout() {
                             <View style={styles.sidebarIconWrap}>
                                 <Ionicons name="help-circle-outline" size={22} color={colors.textSecondary} />
                             </View>
-                            <Text style={styles.sidebarLabel}>Ayuda y Soporte</Text>
+                            <Text style={styles.sidebarLabel}>Ayuda y soporte</Text>
                         </TouchableOpacity>
                     </View>
 
@@ -375,12 +360,14 @@ const styles = StyleSheet.create({
     logoText: {
         fontSize: 18,
         fontWeight: '800',
+        fontFamily: fontFor('800'),
         color: colors.primary,
         letterSpacing: -0.5,
     },
     logoSubtext: {
         fontSize: 12,
         fontWeight: '700',
+        fontFamily: fontFor('700'),
         color: colors.textMuted,
         marginTop: -2,
     },
@@ -409,11 +396,13 @@ const styles = StyleSheet.create({
     sidebarLabel: {
         fontSize: 15,
         fontWeight: '600',
+        fontFamily: fontFor('600'),
         color: colors.textSecondary,
     },
     sidebarLabelActive: {
         color: colors.primary,
         fontWeight: '700',
+        fontFamily: fontFor('700'),
     },
     sidebarDivider: {
         height: 1,
@@ -436,8 +425,9 @@ const styles = StyleSheet.create({
     },
     sidebarBadgeText: {
         color: '#fff',
-        fontSize: 10,
+        fontSize: 12,
         fontWeight: '800',
+        fontFamily: fontFor('800'),
     },
     sidebarFooter: {
         paddingTop: 20,
@@ -448,10 +438,12 @@ const styles = StyleSheet.create({
     footerText: {
         fontSize: 12,
         fontWeight: '600',
+        fontFamily: fontFor('600'),
         color: colors.textMuted,
     },
     footerSubtext: {
-        fontSize: 11,
+        fontSize: 12,
+        fontFamily: fontFor(),
         color: colors.textMuted,
         opacity: 0.7,
         marginTop: 2,
@@ -459,24 +451,18 @@ const styles = StyleSheet.create({
     webMainContent: {
         flex: 1,
     },
+    // Vender: la única acción con relleno dorado de la barra (flat, sin sombra)
     publishIcon: {
-        width: 38,
-        height: 38,
-        borderRadius: 19,
+        width: 34,
+        height: 26,
+        borderRadius: radius.pill,
         backgroundColor: colors.accent,
         justifyContent: 'center',
         alignItems: 'center',
-        marginTop: -6,
-        shadowColor: colors.accent,
-        shadowOffset: { width: 0, height: 3 },
-        shadowOpacity: 0.35,
-        shadowRadius: 6,
-        elevation: 5,
     },
     publishIconActive: {
-        backgroundColor: colors.accentLight,
         borderWidth: 2,
-        borderColor: colors.accent,
+        borderColor: colors.primary,
     },
     tabBadge: {
         position: 'absolute',
@@ -492,7 +478,8 @@ const styles = StyleSheet.create({
     },
     tabBadgeText: {
         color: '#fff',
-        fontSize: 10,
+        fontSize: 12,
         fontWeight: '800',
+        fontFamily: fontFor('800'),
     },
 });

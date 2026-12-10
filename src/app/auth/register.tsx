@@ -10,6 +10,7 @@ import { typography } from '@/theme/typography';
 import { AppButton } from '@/components/ui/AppButton';
 import { AppInput } from '@/components/ui/AppInput';
 import { Ionicons } from '@expo/vector-icons';
+import { fontFor } from '@/theme/fonts';
 
 export default function Register() {
     const { isLoading } = useAuth();
@@ -153,6 +154,7 @@ const styles = StyleSheet.create({
     appName: {
         fontSize: 24,
         fontWeight: '800',
+        fontFamily: fontFor('800'),
         color: '#fff',
         letterSpacing: -0.5,
         lineHeight: 28,
@@ -160,6 +162,7 @@ const styles = StyleSheet.create({
     appNameSub: {
         fontSize: 13,
         fontWeight: '700',
+        fontFamily: fontFor('700'),
         color: 'rgba(255,255,255,0.55)',
         letterSpacing: 4,
         textTransform: 'uppercase',
@@ -174,6 +177,7 @@ const styles = StyleSheet.create({
         fontSize: 13,
         color: 'rgba(255,255,255,0.55)',
         fontWeight: '500',
+        fontFamily: fontFor('500'),
     },
     form: {
         backgroundColor: colors.surface,
@@ -205,6 +209,7 @@ const styles = StyleSheet.create({
         ...typography.presets.caption,
         color: colors.success,
         fontWeight: '500',
+        fontFamily: fontFor('500'),
     },
     registerBtn: { marginTop: 4 },
     linkRow: {
@@ -220,6 +225,7 @@ const styles = StyleSheet.create({
         ...typography.presets.bodyMedium,
         color: colors.primary,
         fontWeight: '700',
+        fontFamily: fontFor('700'),
     },
     infoBox: {
         flexDirection: 'row',

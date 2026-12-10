@@ -7,9 +7,11 @@ import { useEffect } from 'react';
 import { View, ActivityIndicator, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import Head from 'expo-router/head';
+import { fontFor, useAppFonts } from '@/theme/fonts';
 
 function RootLayoutNav() {
     const { user, access, isLoading } = useAuth();
+    const fontsReady = useAppFonts();
     const segments = useSegments();
     const router = useRouter();
 
@@ -30,10 +32,10 @@ function RootLayoutNav() {
         }
     }, [user, access, segments, isLoading]);
 
-    if (isLoading) {
+    if (isLoading || !fontsReady) {
         return (
-            <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-                <ActivityIndicator size="large" color={colors.primary} />
+            <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.background }}>
+                <ActivityIndicator accessibilityLabel="Cargando" size="large" color={colors.primary} />
             </View>
         );
     }
@@ -45,7 +47,7 @@ function RootLayoutNav() {
                     <title>Marketplace ITSUR</title>
                     <meta name="description" content="Marketplace para la comunidad del ITSUR" />
                     <meta name="theme-color" content={colors.primary} />
-                    <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+                    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
                     
                     {/* Safari Home Screen Icon - Standard, Precomposed and Sizes */}
                     <link rel="apple-touch-icon" href="/icon.png" />
@@ -66,120 +68,34 @@ function RootLayoutNav() {
                     <meta name="mobile-web-app-capable" content="yes" />
                 </Head>
             )}
-            <StatusBar style="light" />
+            <StatusBar style="dark" />
             <Stack
                 screenOptions={{
-                    headerStyle: {
-                        backgroundColor: colors.primary,
-                        ...Platform.select({
-                            android: { elevation: 0 },
-                            ios: { shadowOpacity: 0 },
-                        }),
-                    },
-                    headerTintColor: colors.surface,
-                    headerTitleStyle: {
-                        fontWeight: '700',
-                        fontSize: 18,
-                    },
-                    contentStyle: {
-                        backgroundColor: colors.background,
-                    },
+                    // Header plano: superficie blanca + borde de 1px; el título en azul ITSUR
+                    headerStyle: { backgroundColor: colors.surface },
+                    headerShadowVisible: false,
+                    headerTintColor: colors.primary,
+                    headerTitleStyle: { fontSize: 17, fontFamily: fontFor('700'), color: colors.text },
+                    contentStyle: { backgroundColor: colors.background },
                     headerBackVisible: true,
+                    headerBackButtonDisplayMode: 'minimal',
                     animation: Platform.OS === 'android' ? 'slide_from_right' : 'default',
                 }}
             >
                 <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
                 <Stack.Screen name="auth/login" options={{ headerShown: false }} />
-                <Stack.Screen
-                    name="auth/register"
-                    options={{
-                        title: 'Crear Cuenta',
-                        headerStyle: { backgroundColor: colors.primary },
-                        headerTintColor: colors.textOnDark,
-                        headerTitleStyle: { fontWeight: '700' },
-                    }}
-                />
-
-                <Stack.Screen
-                    name="products/[id]"
-                    options={{
-                        title: 'Detalle',
-                        headerStyle: { backgroundColor: colors.primary },
-                        headerTintColor: colors.textOnDark,
-                    }}
-                />
-                <Stack.Screen
-                    name="products/my-products"
-                    options={{ title: 'Mis Publicaciones' }}
-                />
-                <Stack.Screen
-                    name="chat/[chatId]"
-                    options={{ headerShown: true }} 
-                />
-                <Stack.Screen
-                    name="transactions/history"
-                    options={{
-                        title: 'Mis Transacciones',
-                        headerStyle: { backgroundColor: colors.primary },
-                        headerTintColor: colors.textOnDark,
-                        headerTitleStyle: { fontWeight: '700' },
-                    }}
-                />
-                <Stack.Screen
-                    name="admin/dashboard"
-                    options={{
-                        title: 'Panel Admin',
-                        headerStyle: { backgroundColor: colors.warning },
-                        headerTintColor: '#fff',
-                        headerTitleStyle: { fontWeight: '700' },
-                    }}
-                />
-                <Stack.Screen
-                    name="admin/reports"
-                    options={{
-                        title: 'Gestionar Reportes',
-                        headerStyle: { backgroundColor: colors.warning },
-                        headerTintColor: '#fff',
-                        headerTitleStyle: { fontWeight: '700' },
-                    }}
-                />
+                <Stack.Screen name="auth/register" options={{ title: 'Crear cuenta' }} />
+                <Stack.Screen name="products/[id]" options={{ title: 'Producto' }} />
+                <Stack.Screen name="products/my-products" options={{ title: 'Mis publicaciones' }} />
+                <Stack.Screen name="chat/[chatId]" options={{ headerShown: true }} />
+                <Stack.Screen name="transactions/history" options={{ title: 'Mis transacciones' }} />
+                <Stack.Screen name="admin/dashboard" options={{ title: 'Administración' }} />
+                <Stack.Screen name="admin/reports" options={{ title: 'Reportes' }} />
                 <Stack.Screen name="account-status" options={{ headerShown: false }} />
-                <Stack.Screen
-                    name="auth/register-external"
-                    options={{
-                        title: 'Registro con invitación',
-                        headerStyle: { backgroundColor: colors.primary },
-                        headerTintColor: colors.textOnDark,
-                        headerTitleStyle: { fontWeight: '700' },
-                    }}
-                />
-                <Stack.Screen
-                    name="invitations"
-                    options={{
-                        title: 'Invitar externos',
-                        headerStyle: { backgroundColor: colors.primary },
-                        headerTintColor: colors.textOnDark,
-                        headerTitleStyle: { fontWeight: '700' },
-                    }}
-                />
-                <Stack.Screen
-                    name="admin/externals"
-                    options={{
-                        title: 'Personas externas',
-                        headerStyle: { backgroundColor: colors.warning },
-                        headerTintColor: '#fff',
-                        headerTitleStyle: { fontWeight: '700' },
-                    }}
-                />
-                <Stack.Screen
-                    name="notifications"
-                    options={{
-                        title: 'Notificaciones',
-                        headerStyle: { backgroundColor: colors.primary },
-                        headerTintColor: colors.textOnDark,
-                        headerTitleStyle: { fontWeight: '700' },
-                    }}
-                />
+                <Stack.Screen name="auth/register-external" options={{ title: 'Registro con invitación' }} />
+                <Stack.Screen name="invitations" options={{ title: 'Invitar externos' }} />
+                <Stack.Screen name="admin/externals" options={{ title: 'Personas externas' }} />
+                <Stack.Screen name="notifications" options={{ title: 'Notificaciones' }} />
             </Stack>
         </>
     );
