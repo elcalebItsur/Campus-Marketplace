@@ -4,8 +4,10 @@
  *
  * Credenciales: descarga una clave de cuenta de servicio en
  *   Consola de Firebase → Configuración del proyecto → Cuentas de servicio
- * y exporta su ruta (NUNCA la subas al repo):
- *   export GOOGLE_APPLICATION_CREDENTIALS=/ruta/clave.json
+ * (NUNCA la subas al repo). El script la busca en este orden:
+ *   1. --key ruta/clave.json
+ *   2. la variable GOOGLE_APPLICATION_CREDENTIALS
+ *   3. un archivo *firebase-adminsdk*.json en la raíz del proyecto
  *
  * Comandos:
  *   node scripts/schools.js add-school --id itsur --name "Instituto Tecnológico Superior del Sur de Guanajuato" \
@@ -23,7 +25,9 @@
  *
  * Con el emulador: FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 GCLOUD_PROJECT=demo-marketplace node scripts/schools.js ...
  */
-const { initializeApp } = require('firebase-admin/app');
+const fs = require('fs');
+const path = require('path');
+const { initializeApp, cert } = require('firebase-admin/app');
 const { getFirestore } = require('firebase-admin/firestore');
 const { getAuth } = require('firebase-admin/auth');
 
@@ -138,6 +142,25 @@ async function setRole(db, opts) {
     console.log(`✅ ${email} → ${role} en "${schoolId}"`);
 }
 
+function findKeyFile(opts) {
+    const candidates = [];
+    if (opts.key && opts.key !== true) candidates.push(path.resolve(opts.key));
+    if (process.env.GOOGLE_APPLICATION_CREDENTIALS) candidates.push(path.resolve(process.env.GOOGLE_APPLICATION_CREDENTIALS));
+    const root = path.resolve(__dirname, '..');
+    fs.readdirSync(root)
+        .filter((f) => /firebase-adminsdk.*\.json$/i.test(f))
+        .forEach((f) => candidates.push(path.join(root, f)));
+
+    const found = candidates.find((p) => fs.existsSync(p));
+    if (!found) {
+        console.error('❌ No encontré la clave de servicio.');
+        if (candidates.length) console.error('   Busqué en:\n   - ' + candidates.join('\n   - '));
+        console.error('   Pásala con --key "ruta\\a\\clave.json" o ponla en la raíz del proyecto.');
+        process.exit(1);
+    }
+    return found;
+}
+
 async function main() {
     const { command, opts } = parseArgs(process.argv.slice(2));
     const commands = { 'add-school': addSchool, migrate, 'set-role': setRole };
@@ -146,7 +169,14 @@ async function main() {
         process.exit(command ? 1 : 0);
     }
 
-    initializeApp();
+    if (process.env.FIRESTORE_EMULATOR_HOST) {
+        initializeApp();
+    } else {
+        const keyPath = findKeyFile(opts);
+        const key = JSON.parse(fs.readFileSync(keyPath, 'utf8'));
+        initializeApp({ credential: cert(key), projectId: key.project_id });
+        console.log(`🔑 Proyecto: ${key.project_id}  (clave: ${path.basename(keyPath)})`);
+    }
     await commands[command](getFirestore(), opts);
 }
 
