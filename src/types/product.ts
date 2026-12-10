@@ -9,6 +9,7 @@ export interface Product {
   category: string;
   images: string[];
   sellerId: string;
+  schoolId: string;
   sellerName: string;
   sellerRating?: number;
   status: ProductStatus;

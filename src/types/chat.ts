@@ -25,6 +25,7 @@ export interface Chat {
     participantsPhotosMap: Record<string, string | null>;
     buyerId: string;
     sellerId: string;
+    schoolId: string;
     lastMessage: string;
     lastMessageAt: string; // ISO
     /** Who sent the last message — used to avoid counting own messages as unread */

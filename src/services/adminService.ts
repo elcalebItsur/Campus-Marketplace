@@ -21,11 +21,12 @@ export interface AdminStats {
 }
 
 /**
- * Fetch dashboard stats in parallel.
+ * Fetch a school's dashboard stats in parallel.
  * Uses `getCountFromServer` (Firestore count aggregation) for efficiency.
  */
-export async function getAdminStats(): Promise<AdminStats> {
+export async function getAdminStats(schoolId: string): Promise<AdminStats> {
     try {
+        const bySchool = where('schoolId', '==', schoolId);
         const [
             usersSnap,
             activeProductsSnap,
@@ -33,11 +34,11 @@ export async function getAdminStats(): Promise<AdminStats> {
             totalTxSnap,
             completedTxSnap,
         ] = await Promise.all([
-            getCountFromServer(collection(db, 'users')),
-            getCountFromServer(query(collection(db, 'products'), where('status', '==', 'active'))),
-            getCountFromServer(query(collection(db, 'reports'), where('status', '==', 'pending'))),
-            getCountFromServer(collection(db, 'transactions')),
-            getCountFromServer(query(collection(db, 'transactions'), where('status', '==', 'completed'))),
+            getCountFromServer(query(collection(db, 'users'), bySchool)),
+            getCountFromServer(query(collection(db, 'products'), bySchool, where('status', '==', 'active'))),
+            getCountFromServer(query(collection(db, 'reports'), bySchool, where('status', '==', 'pending'))),
+            getCountFromServer(query(collection(db, 'transactions'), bySchool)),
+            getCountFromServer(query(collection(db, 'transactions'), bySchool, where('status', '==', 'completed'))),
         ]);
 
         return {

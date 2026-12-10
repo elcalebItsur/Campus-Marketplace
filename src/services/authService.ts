@@ -4,42 +4,73 @@ import {
   updateProfile,
   onAuthStateChanged,
   User as FirebaseUser,
-  AuthError,
   GoogleAuthProvider,
   signInWithCredential,
   signInWithPopup
 } from 'firebase/auth';
 import { doc, setDoc, getDoc, onSnapshot } from 'firebase/firestore';
 import { auth, db } from '../config/firebase';
-import { deriveRoleFromEmail, validateEmailDomainForRegistration } from '../utils/validators';
+import { INVALID_SCHOOL_EMAIL_MESSAGE, isValidEmailFormat } from '../utils/validators';
+import { lookupSchoolForEmail } from './schoolService';
 import { User } from '../types/user';
-import { Role } from '../types/role';
-import { Platform } from 'react-native';
+import { isAdminRole } from '../types/role';
 import { logger } from '../utils/logger';
 
+/**
+ * Crea el perfil /users/{uid} a partir del dominio del correo.
+ * La escuela y el rol salen de /schoolDomains; las reglas de Firestore
+ * vuelven a comprobar lo mismo, así que el cliente no puede falsearlos.
+ */
+async function createProfile(firebaseUser: FirebaseUser, displayName: string): Promise<{ user?: User; error?: string }> {
+  const email = firebaseUser.email || '';
+  const membership = await lookupSchoolForEmail(email);
+  if (!membership) return { error: INVALID_SCHOOL_EMAIL_MESSAGE };
+
+  const newUser: User = {
+    id: firebaseUser.uid,
+    displayName,
+    email,
+    role: membership.role,
+    schoolId: membership.schoolId,
+    createdAt: new Date().toISOString(),
+  };
+  if (firebaseUser.photoURL) newUser.photoURL = firebaseUser.photoURL;
+
+  await setDoc(doc(db, 'users', firebaseUser.uid), newUser);
+  return { user: newUser };
+}
+
+/** Devuelve el perfil existente o lo crea. Cierra sesión si el correo no es de ninguna escuela. */
+async function ensureProfile(firebaseUser: FirebaseUser): Promise<{ user?: User; error?: string }> {
+  const userDocRef = doc(db, 'users', firebaseUser.uid);
+  const snap = await getDoc(userDocRef);
+
+  if (snap.exists()) {
+    const existing = snap.data() as User;
+    if (existing.status === 'suspended') {
+      await auth.signOut();
+      return { error: 'Tu cuenta está suspendida. Contacta al administrador de tu escuela.' };
+    }
+    // Sincroniza la foto de Google si el perfil no tiene
+    if (!existing.photoURL && firebaseUser.photoURL) {
+      await setDoc(userDocRef, { photoURL: firebaseUser.photoURL }, { merge: true });
+      return { user: { ...existing, photoURL: firebaseUser.photoURL } };
+    }
+    return { user: existing };
+  }
+
+  const result = await createProfile(firebaseUser, firebaseUser.displayName || 'Usuario Marketplace');
+  if (result.error) await auth.signOut();
+  return result;
+}
+
 export async function registerUser(email: string, password: string, displayName: string): Promise<{ user?: User; error?: string }> {
-  const validation = validateEmailDomainForRegistration(email);
-  if (!validation.ok) return { error: validation.message };
+  if (!(await lookupSchoolForEmail(email))) return { error: INVALID_SCHOOL_EMAIL_MESSAGE };
 
   try {
     const userCredential = await createUserWithEmailAndPassword(auth, email, password);
-    const firebaseUser = userCredential.user;
-
-    await updateProfile(firebaseUser, { displayName });
-
-    const role = deriveRoleFromEmail(email) as Role;
-
-    const newUser: User = {
-      id: firebaseUser.uid,
-      displayName,
-      email,
-      role,
-      createdAt: new Date().toISOString(),
-    };
-
-    await setDoc(doc(db, 'users', firebaseUser.uid), newUser);
-    return { user: newUser };
-
+    await updateProfile(userCredential.user, { displayName });
+    return await createProfile(userCredential.user, displayName);
   } catch (e: any) {
     let errorMessage = 'Error al registrarse';
     if (e.code === 'auth/email-already-in-use') errorMessage = 'El correo ya está registrado';
@@ -49,65 +80,12 @@ export async function registerUser(email: string, password: string, displayName:
   }
 }
 
-/**
- * Specialized function for creating an ADMIN user.
- * Bypasses domain validation and forces ADMIN role.
- */
-export async function registerAdmin(email: string, password: string, displayName: string): Promise<{ user?: User; error?: string }> {
-  try {
-    const userCredential = await createUserWithEmailAndPassword(auth, email, password);
-    const firebaseUser = userCredential.user;
-
-    await updateProfile(firebaseUser, { displayName });
-
-    const newUser: User = {
-      id: firebaseUser.uid,
-      displayName,
-      email,
-      role: Role.ADMIN,
-      createdAt: new Date().toISOString(),
-    };
-
-    await setDoc(doc(db, 'users', firebaseUser.uid), newUser);
-    return { user: newUser };
-  } catch (e: any) {
-    logger.error('registerAdmin error:', e.code || 'unknown');
-    return { error: 'Error al crear administrador' };
-  }
-}
-
 export async function loginUser(email: string, password: string): Promise<{ user?: User; error?: string }> {
-  // 1. Validar dominio institucional (excepto si es un login para algo específico, pero aquí es general)
-  const validation = validateEmailDomainForRegistration(email);
-  if (!validation.ok) {
-    // Nota: Si permites administradores con dominios externos, deberías permitir el intento 
-    // y dejar que Firebase Auth falle o que Firestore lo verifique. 
-    // Pero por ahora, sigamos la regla estricta solicitada.
-    return { error: 'Solo se permiten correos institucionales' };
-  }
+  if (!isValidEmailFormat(email)) return { error: 'Correo inválido' };
 
   try {
     const userCredential = await signInWithEmailAndPassword(auth, email, password);
-    const firebaseUser = userCredential.user;
-
-    const userDocRef = doc(db, 'users', firebaseUser.uid);
-    const userDoc = await getDoc(userDocRef);
-
-    if (userDoc.exists()) {
-      const userData = userDoc.data() as User;
-      return { user: userData };
-    } else {
-      return {
-        user: {
-          id: firebaseUser.uid,
-          email: firebaseUser.email || '',
-          displayName: firebaseUser.displayName || 'Usuario',
-          role: Role.STUDENT,
-          createdAt: new Date().toISOString()
-        }
-      };
-    }
-
+    return await ensureProfile(userCredential.user);
   } catch (e: any) {
     let errorMessage = 'Error al iniciar sesión';
     if (e.code === 'auth/user-not-found' || e.code === 'auth/wrong-password' || e.code === 'auth/invalid-credential') {
@@ -119,31 +97,25 @@ export async function loginUser(email: string, password: string): Promise<{ user
 }
 
 /**
- * Specialized login for ADMINS.
- * Bypasses institutional domain validation.
+ * Login para administradores (de escuela o de plataforma).
+ * No exige correo institucional: el rol se asigna a mano en la consola de Firebase.
  */
 export async function loginAdmin(email: string, password: string): Promise<{ user?: User; error?: string }> {
   try {
     const userCredential = await signInWithEmailAndPassword(auth, email, password);
-    const firebaseUser = userCredential.user;
+    const userDoc = await getDoc(doc(db, 'users', userCredential.user.uid));
 
-    const userDocRef = doc(db, 'users', firebaseUser.uid);
-    const userDoc = await getDoc(userDocRef);
-
-    if (userDoc.exists()) {
-      const userData = userDoc.data() as User;
-      
-      // Solo permitir acceso si el usuario tiene rol ADMIN
-      if (userData.role !== Role.ADMIN) {
-        await auth.signOut();
-        return { error: 'Esta cuenta no tiene permisos de administrador.' };
-      }
-      return { user: userData };
-    } else {
+    if (!userDoc.exists()) {
       await auth.signOut();
       return { error: 'Perfil de usuario no encontrado en la base de datos.' };
     }
 
+    const userData = userDoc.data() as User;
+    if (!isAdminRole(userData.role)) {
+      await auth.signOut();
+      return { error: 'Esta cuenta no tiene permisos de administrador.' };
+    }
+    return { user: userData };
   } catch (e: any) {
     let errorMessage = 'Error al iniciar sesión';
     if (e.code === 'auth/user-not-found' || e.code === 'auth/wrong-password' || e.code === 'auth/invalid-credential') {
@@ -164,8 +136,7 @@ export async function loginWithGoogleWeb(): Promise<{ user?: User; error?: strin
     provider.setCustomParameters({ prompt: 'select_account' });
 
     const result = await signInWithPopup(auth, provider);
-    return await _processGoogleUser(result.user);
-
+    return await processGoogleUser(result.user);
   } catch (e: any) {
     logger.error('loginWithGoogleWeb error:', e.code || 'unknown');
     if (e.code === 'auth/popup-closed-by-user') {
@@ -183,125 +154,59 @@ export async function loginWithGoogleNative(idToken: string): Promise<{ user?: U
   try {
     const credential = GoogleAuthProvider.credential(idToken);
     const result = await signInWithCredential(auth, credential);
-    return await _processGoogleUser(result.user);
-
+    return await processGoogleUser(result.user);
   } catch (e: any) {
     logger.error('loginWithGoogleNative error:', e.code || 'unknown');
     return { error: 'Error al iniciar sesión con Google' };
   }
 }
 
-/**
- * Procesa el usuario de Google después de la autenticación.
- * Valida el dominio y crea/actualiza el perfil en Firestore.
- */
-async function _processGoogleUser(firebaseUser: FirebaseUser): Promise<{ user?: User; error?: string }> {
+async function processGoogleUser(firebaseUser: FirebaseUser): Promise<{ user?: User; error?: string }> {
   if (!firebaseUser.email) {
     await auth.signOut();
     return { error: 'No se pudo obtener el correo de Google' };
   }
-
-  // 1. Validar dominio institucional
-  const validation = validateEmailDomainForRegistration(firebaseUser.email);
-  if (!validation.ok) {
-    await auth.signOut();
-    return { error: 'Solo se permiten correos de @itsur.edu.mx o @alumnos.itsur.edu.mx' };
-  }
-
-  // 2. Verificar si el usuario ya existe en Firestore
-  const userDocRef = doc(db, 'users', firebaseUser.uid);
-  const userSnap = await getDoc(userDocRef);
-
-  if (userSnap.exists()) {
-    const existingData = userSnap.data() as User;
-    // Auto-update photoURL if missing in Firestore but present in Google
-    if (!existingData.photoURL && firebaseUser.photoURL) {
-      await setDoc(userDocRef, { photoURL: firebaseUser.photoURL }, { merge: true });
-      return { user: { ...existingData, photoURL: firebaseUser.photoURL } };
-    }
-    return { user: existingData };
-  }
-
-  // 3. Si es nuevo, crear perfil en Firestore
-  const role = deriveRoleFromEmail(firebaseUser.email) as Role;
-  const newUser: User = {
-    id: firebaseUser.uid,
-    displayName: firebaseUser.displayName || 'Usuario Marketplace',
-    email: firebaseUser.email,
-    role,
-    createdAt: new Date().toISOString(),
-    photoURL: firebaseUser.photoURL || undefined
-  };
-
-  await setDoc(userDocRef, newUser);
-  return { user: newUser };
+  return ensureProfile(firebaseUser);
 }
 
 export async function logoutUser() {
   await auth.signOut();
 }
 
+/**
+ * Escucha la sesión y el perfil en tiempo real.
+ * Mientras el perfil no exista (justo después de registrarse) o si está
+ * suspendido, se reporta `null`: sin perfil activo las reglas no permiten nada.
+ */
 export function subscribeToAuthChanges(callback: (user: User | null) => void): () => void {
   let unsubDoc: (() => void) | null = null;
 
-  return onAuthStateChanged(auth, async (firebaseUser) => {
-    // Clear previous document listener if any
+  return onAuthStateChanged(auth, (firebaseUser) => {
     if (unsubDoc) {
       unsubDoc();
       unsubDoc = null;
     }
 
-    if (firebaseUser) {
-      const userDocRef = doc(db, 'users', firebaseUser.uid);
-
-      // We use onSnapshot to listen for real-time changes to the profile (edit profile)
-      unsubDoc = onSnapshot(userDocRef, (snap) => {
-        if (snap.exists()) {
-          const userData = snap.data() as User;
-          
-          // Self-healing: Update Firestore if Auth has photo but Firestore doesn't
-          if (!userData.photoURL && firebaseUser.photoURL) {
-            setDoc(userDocRef, { photoURL: firebaseUser.photoURL }, { merge: true })
-              .catch(() => logger.error("Error auto-syncing photo"));
-            callback({ ...userData, photoURL: firebaseUser.photoURL });
-          } else {
-            callback(userData);
-          }
-        } else {
-          // If no profile in Firestore (new user or Google first login)
-          const email = firebaseUser.email || '';
-          const validation = validateEmailDomainForRegistration(email);
-
-          if (!validation.ok) {
-            auth.signOut();
-            callback(null);
-            return;
-          }
-
-          callback({
-            id: firebaseUser.uid,
-            displayName: firebaseUser.displayName || 'Usuario',
-            email: email,
-            role: deriveRoleFromEmail(email) as Role,
-            createdAt: new Date().toISOString(),
-            photoURL: firebaseUser.photoURL || undefined
-          });
-        }
-      }, (err) => {
-        logger.error("Error subscribing to user doc (falling back to auth data):", err);
-        // Fallback: use basic auth data if firestore doc is restricted
-        const email = firebaseUser.email || '';
-        callback({
-          id: firebaseUser.uid,
-          displayName: firebaseUser.displayName || 'Usuario',
-          email: email,
-          role: deriveRoleFromEmail(email) as Role,
-          createdAt: new Date().toISOString(),
-          photoURL: firebaseUser.photoURL || undefined
-        });
-      });
-    } else {
+    if (!firebaseUser) {
       callback(null);
+      return;
     }
+
+    unsubDoc = onSnapshot(doc(db, 'users', firebaseUser.uid), (snap) => {
+      if (!snap.exists()) {
+        callback(null);
+        return;
+      }
+      const userData = snap.data() as User;
+      if (userData.status === 'suspended') {
+        auth.signOut();
+        callback(null);
+        return;
+      }
+      callback(userData);
+    }, (err) => {
+      logger.error('Error subscribing to user doc:', err);
+      callback(null);
+    });
   });
 }

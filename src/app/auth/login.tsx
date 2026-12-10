@@ -134,7 +134,7 @@ export default function Login() {
                         <Ionicons name="storefront" size={32} color="#fff" />
                     </View>
                     <Text style={styles.appName}>Marketplace</Text>
-                    <Text style={styles.appNameSub}>ITSUR</Text>
+                    <Text style={styles.appNameSub}>Escolar</Text>
                     <View style={styles.taglineRow}>
                         <Ionicons name="school-outline" size={14} color="rgba(255,255,255,0.55)" />
                         <Text style={styles.tagline}>Compra y vende en tu comunidad</Text>
@@ -189,7 +189,7 @@ export default function Login() {
                                 label="Correo Institucional"
                                 value={email}
                                 onChangeText={setEmail}
-                                placeholder="usuario@alumnos.itsur.edu.mx"
+                                placeholder="tu.correo@escuela.edu.mx"
                                 autoCapitalize="none"
                                 keyboardType="email-address"
                                 textContentType="emailAddress"
@@ -255,7 +255,7 @@ export default function Login() {
                 <View style={styles.footerRow}>
                     <Ionicons name="shield-checkmark-outline" size={13} color={colors.textMuted} />
                     <Text style={styles.footerNote}>
-                        Solo para la comunidad ITSUR · @itsur.edu.mx
+                        Solo para escuelas registradas · usa tu correo institucional
                     </Text>
                 </View>
             </ScrollView>

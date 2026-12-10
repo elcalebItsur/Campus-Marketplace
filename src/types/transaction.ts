@@ -8,6 +8,7 @@ export interface Transaction {
     price: number;
     quantity: number;
     sellerId: string;
+    schoolId: string;
     sellerName: string;
     buyerId: string;
     buyerName: string;

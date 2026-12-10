@@ -7,7 +7,7 @@ import { useAuth } from '@/context/AuthContext';
 import { colors } from '@/theme/colors';
 import { typography } from '@/theme/typography';
 import { getSafeTopInset, getSafeBottomInset } from '@/utils/pwa';
-import { Role } from '@/types/role';
+import { Role, isAdminRole } from '@/types/role';
 import { getMyProducts } from '@/services/productService';
 import { getSellerReviews } from '@/services/reviewService';
 import { subscribeToNotifications } from '@/services/notificationService';
@@ -40,6 +40,7 @@ function MenuItem({ icon, label, onPress, tint = colors.primary, badge }: MenuIt
 const ROLE_CONFIG: Record<string, { label: string; color: string }> = {
     [Role.STUDENT]: { label: 'Estudiante', color: '#3182CE' },
     [Role.TEACHER]: { label: 'Docente', color: '#6B46C1' },
+    [Role.SCHOOL_ADMIN]: { label: 'Admin. de escuela', color: '#C05621' },
     [Role.ADMIN]: { label: 'Administrador', color: '#C05621' },
 };
 
@@ -58,9 +59,9 @@ export default function ProfileScreen() {
     useEffect(() => {
         if (!user) return;
         // Products count
-        getMyProducts(user.id).then(prods => setProductCount(prods.length));
+        getMyProducts(user.id, user.schoolId).then(prods => setProductCount(prods.length));
         // Reviews + avg rating
-        getSellerReviews(user.id).then(reviews => {
+        getSellerReviews(user.id, user.schoolId).then(reviews => {
             setReviewCount(reviews.length);
             if (reviews.length > 0) {
                 const avg = reviews.reduce((s, r) => s + r.rating, 0) / reviews.length;
@@ -206,7 +207,7 @@ export default function ProfileScreen() {
                     label="Mis Transacciones"
                     onPress={() => router.push('/transactions/history')}
                 />
-                {user.role === Role.ADMIN && (
+                {isAdminRole(user.role) && (
                     <MenuItem
                         icon="shield-checkmark-outline"
                         label="Panel de Administrador"

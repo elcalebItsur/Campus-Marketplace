@@ -1,14 +1,20 @@
-import { isStudentEmail, isTeacherEmail } from '../constants/validation';
-import { Role } from '../types/role';
+/**
+ * Validaciones puras de correo. La escuela y el rol de un correo ya no están
+ * fijos en el código: se buscan en /schoolDomains (ver schoolService).
+ */
 
-export function deriveRoleFromEmail(email: string): Role | null {
-  if (isStudentEmail(email)) return Role.STUDENT;
-  if (isTeacherEmail(email)) return Role.TEACHER;
-  return null;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function isValidEmailFormat(email: string): boolean {
+  return EMAIL_RE.test(email.trim());
 }
 
-export function validateEmailDomainForRegistration(email: string): { ok: boolean; message?: string } {
-  const role = deriveRoleFromEmail(email);
-  if (!role) return { ok: false, message: 'El correo no pertenece a un dominio institucional válido.' };
-  return { ok: true };
+/** Devuelve el dominio en minúsculas ("alumnos.itsur.edu.mx") o null si el correo no es válido. */
+export function getEmailDomain(email: string): string | null {
+  const normalized = email.trim().toLowerCase();
+  if (!isValidEmailFormat(normalized)) return null;
+  return normalized.slice(normalized.lastIndexOf('@') + 1);
 }
+
+export const INVALID_SCHOOL_EMAIL_MESSAGE =
+  'Tu correo no pertenece a ninguna escuela registrada. Usa tu correo institucional.';

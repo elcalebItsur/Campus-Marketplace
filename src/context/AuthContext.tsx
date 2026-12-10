@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { User } from '@/types/user';
+import { School } from '@/types/school';
+import { getSchool } from '@/services/schoolService';
 import {
     loginUser,
     loginWithGoogleWeb,
@@ -11,6 +13,8 @@ import {
 
 interface AuthContextType {
     user: User | null;
+    /** Escuela del usuario actual (nombre para mostrar en la UI). */
+    school: School | null;
     isLoading: boolean;
     login: (email: string, password: string) => Promise<{ error?: string }>;
     loginWithGoogleWeb: () => Promise<{ error?: string }>;
@@ -21,6 +25,7 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType>({
     user: null,
+    school: null,
     isLoading: false,
     login: async () => ({}),
     loginWithGoogleWeb: async () => ({}),
@@ -35,6 +40,7 @@ export function useAuth() {
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
     const [user, setUser] = useState<User | null>(null);
+    const [school, setSchool] = useState<School | null>(null);
     const [isLoading, setIsLoading] = useState(true);
 
     useEffect(() => {
@@ -44,6 +50,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         });
         return unsubscribe;
     }, []);
+
+    const schoolId = user?.schoolId;
+    useEffect(() => {
+        if (!schoolId) {
+            setSchool(null);
+            return;
+        }
+        let cancelled = false;
+        getSchool(schoolId).then((s) => { if (!cancelled) setSchool(s); });
+        return () => { cancelled = true; };
+    }, [schoolId]);
 
     const login = async (email: string, password: string) => {
         setIsLoading(true);
@@ -105,6 +122,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return (
         <AuthContext.Provider value={{
             user,
+            school,
             isLoading,
             login,
             loginWithGoogleWeb: handleGoogleWeb,

@@ -52,6 +52,7 @@ export interface CreateTransactionParams {
     price: number;
     sellerId: string;
     sellerName: string;
+    schoolId: string;
     buyerId: string;
     buyerName: string;
     quantity: number;
@@ -67,6 +68,7 @@ export async function createTransaction(
             price: params.price,
             sellerId: params.sellerId,
             sellerName: params.sellerName,
+            schoolId: params.schoolId,
             buyerId: params.buyerId,
             buyerName: params.buyerName,
             quantity: params.quantity,

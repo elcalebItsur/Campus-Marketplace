@@ -19,6 +19,7 @@ interface Props {
     onSuccess: () => void;
     sellerId: string;
     sellerName: string;
+    schoolId: string;
     reviewerId: string;
     reviewerName: string;
     productId: string;
@@ -27,7 +28,7 @@ interface Props {
 
 export function ReviewModal({
     visible, onClose, onSuccess,
-    sellerId, sellerName, reviewerId, reviewerName,
+    sellerId, sellerName, schoolId, reviewerId, reviewerName,
     productId, productTitle,
 }: Props) {
     const [rating, setRating] = useState<0 | 1 | 2 | 3 | 4 | 5>(0);
@@ -55,6 +56,7 @@ export function ReviewModal({
 
         const params: AddReviewParams = {
             sellerId,
+            schoolId,
             reviewerId,
             reviewerName,
             rating: rating as 1 | 2 | 3 | 4 | 5,

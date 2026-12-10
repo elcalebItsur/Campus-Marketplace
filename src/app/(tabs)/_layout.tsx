@@ -14,7 +14,7 @@ import { Chat } from '@/types/chat';
 import { AppNotification } from '@/types/notification';
 
 export default function TabLayout() {
-    const { user } = useAuth();
+    const { user, school } = useAuth();
     const [totalUnreadChats, setTotalUnreadChats] = useState(0);
     const [unreadNotifs, setUnreadNotifs] = useState(0);
 
@@ -256,7 +256,7 @@ export default function TabLayout() {
                         </View>
                         <View>
                             <Text style={styles.logoText}>Marketplace</Text>
-                            <Text style={styles.logoSubtext}>ITSUR</Text>
+                            <Text style={styles.logoSubtext}>{school?.shortName ?? ''}</Text>
                         </View>
                     </View>
 

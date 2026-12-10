@@ -6,3 +6,4 @@ export * from './review';
 export * from './transaction';
 export * from './notification';
 export * from './report';
+export * from './school';

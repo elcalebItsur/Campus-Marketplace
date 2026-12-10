@@ -9,7 +9,6 @@ import { colors } from '@/theme/colors';
 import { typography } from '@/theme/typography';
 import { AppButton } from '@/components/ui/AppButton';
 import { AppInput } from '@/components/ui/AppInput';
-import { validateEmailDomainForRegistration } from '@/utils/validators';
 import { Ionicons } from '@expo/vector-icons';
 
 export default function Register() {
@@ -47,7 +46,7 @@ export default function Register() {
                         <Ionicons name="storefront" size={28} color="#fff" />
                     </View>
                     <Text style={styles.appName}>Marketplace</Text>
-                    <Text style={styles.appNameSub}>ITSUR</Text>
+                    <Text style={styles.appNameSub}>Escolar</Text>
                     <View style={styles.taglineRow}>
                         <Ionicons name="person-add-outline" size={14} color="rgba(255,255,255,0.55)" />
                         <Text style={styles.tagline}>Crea tu cuenta institucional</Text>
@@ -83,7 +82,7 @@ export default function Register() {
                     </View>
                 </View>
 
-                <Text style={styles.footerNote}>Solo para la comunidad ITSUR</Text>
+                <Text style={styles.footerNote}>Solo para comunidades escolares registradas</Text>
             </ScrollView>
         </KeyboardAvoidingView>
     );

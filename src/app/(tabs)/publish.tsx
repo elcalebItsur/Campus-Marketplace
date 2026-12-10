@@ -162,6 +162,7 @@ export default function PublishScreen() {
             images: imageUri ? [imageUri] : [],
             sellerId: user.id,
             sellerName: user.displayName,
+            schoolId: user.schoolId,
             sellerRating: 0,
             isFeatured: false,
         });
@@ -176,7 +177,7 @@ export default function PublishScreen() {
             // Show success and navigate
             showAlert(
                 '¡Producto publicado!',
-                'Tu producto ya está visible en el marketplace para toda la comunidad ITSUR.',
+                'Tu producto ya está visible en el marketplace para toda tu comunidad escolar.',
                 () => router.push('/'),
             );
         } else {

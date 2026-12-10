@@ -31,9 +31,15 @@ import {
 
 let env: RulesTestEnvironment;
 
-const ALICE = 'alice'; // alumna
-const BOB = 'bob'; // profesor
-const ADMIN = 'admin1';
+const ITSUR = 'itsur';
+const OTRA = 'otra'; // segunda escuela, para probar el aislamiento
+
+const ALICE = 'alice'; // alumna ITSUR
+const BOB = 'bob'; // profesor ITSUR
+const ADMIN = 'admin1'; // súper admin de la plataforma
+const SCHOOL_ADMIN = 'sadmin'; // admin de ITSUR
+const OTHER_ADMIN = 'oadmin'; // admin de OTRA
+const CARLOS = 'carlos'; // alumno de OTRA
 const MALLORY = 'mallory'; // cuenta de Auth con correo no institucional, sin perfil
 const SUSPENDED = 'suspended1';
 
@@ -41,6 +47,9 @@ const EMAILS: Record<string, string> = {
     [ALICE]: 'alice@alumnos.itsur.edu.mx',
     [BOB]: 'bob@itsur.edu.mx',
     [ADMIN]: 'admin@gmail.com',
+    [SCHOOL_ADMIN]: 'sadmin@gmail.com',
+    [OTHER_ADMIN]: 'oadmin@gmail.com',
+    [CARLOS]: 'carlos@alumnos.otra.edu.mx',
     [MALLORY]: 'mallory@gmail.com',
     [SUSPENDED]: 'sus@alumnos.itsur.edu.mx',
 };
@@ -57,6 +66,7 @@ function profile(id: string, role: string, extra: Record<string, unknown> = {}) 
         displayName: id,
         email: EMAILS[id],
         role,
+        schoolId: ITSUR,
         createdAt: new Date().toISOString(),
         ...extra,
     };
@@ -72,6 +82,7 @@ function productData(sellerId: string, extra: Record<string, unknown> = {}) {
         images: [],
         stock: 2,
         sellerId,
+        schoolId: ITSUR,
         sellerName: sellerId,
         sellerRating: 0,
         status: 'active',
@@ -97,7 +108,16 @@ beforeEach(async () => {
     await env.clearFirestore();
     await env.withSecurityRulesDisabled(async (ctx) => {
         const fs = ctx.firestore();
+        await setDoc(doc(fs, 'schools', ITSUR), { name: 'ITSUR', shortName: 'ITSUR', active: true });
+        await setDoc(doc(fs, 'schools', OTRA), { name: 'Otra', shortName: 'OTRA', active: true });
+        await setDoc(doc(fs, 'schoolDomains', 'alumnos.itsur.edu.mx'), { schoolId: ITSUR, role: 'STUDENT' });
+        await setDoc(doc(fs, 'schoolDomains', 'itsur.edu.mx'), { schoolId: ITSUR, role: 'TEACHER' });
+        await setDoc(doc(fs, 'schoolDomains', 'alumnos.otra.edu.mx'), { schoolId: OTRA, role: 'STUDENT' });
         await setDoc(doc(fs, 'users', ALICE), profile(ALICE, 'STUDENT'));
+        await setDoc(doc(fs, 'users', SCHOOL_ADMIN), profile(SCHOOL_ADMIN, 'SCHOOL_ADMIN'));
+        await setDoc(doc(fs, 'users', OTHER_ADMIN), profile(OTHER_ADMIN, 'SCHOOL_ADMIN', { schoolId: OTRA }));
+        await setDoc(doc(fs, 'users', CARLOS), profile(CARLOS, 'STUDENT', { schoolId: OTRA }));
+        await setDoc(doc(fs, 'products', 'pOtra'), productData(CARLOS, { schoolId: OTRA }));
         await setDoc(doc(fs, 'users', BOB), profile(BOB, 'TEACHER'));
         await setDoc(doc(fs, 'users', ADMIN), profile(ADMIN, 'ADMIN'));
         await setDoc(doc(fs, 'users', SUSPENDED), profile(SUSPENDED, 'STUDENT', { status: 'suspended' }));
@@ -106,6 +126,7 @@ beforeEach(async () => {
             participants: [ALICE, BOB],
             buyerId: ALICE,
             sellerId: BOB,
+            schoolId: ITSUR,
             participantsMap: { [ALICE]: 'alice', [BOB]: 'bob' },
             productId: 'p1',
             lastMessage: '',
@@ -115,6 +136,7 @@ beforeEach(async () => {
             productId: 'p1',
             sellerId: BOB,
             buyerId: ALICE,
+            schoolId: ITSUR,
             price: 150,
             quantity: 1,
             status: 'pending',
@@ -128,8 +150,17 @@ beforeEach(async () => {
         });
         await setDoc(doc(fs, 'reports', 'r1'), {
             reporterId: ALICE,
+            schoolId: ITSUR,
             targetType: 'product',
             targetId: 'p1',
+            reason: 'spam',
+            status: 'pending',
+        });
+        await setDoc(doc(fs, 'reports', 'rOtra'), {
+            reporterId: CARLOS,
+            schoolId: OTRA,
+            targetType: 'product',
+            targetId: 'pOtra',
             reason: 'spam',
             status: 'pending',
         });
@@ -157,6 +188,28 @@ describe('users', () => {
     test('alumno no puede registrarse como TEACHER', async () => {
         await env.withSecurityRulesDisabled((ctx) => deleteDoc(doc(ctx.firestore(), 'users', ALICE)));
         await assertFails(setDoc(doc(db(ALICE), 'users', ALICE), profile(ALICE, 'TEACHER')));
+    });
+
+    test('registro en otra escuela según su dominio', async () => {
+        await env.withSecurityRulesDisabled((ctx) => deleteDoc(doc(ctx.firestore(), 'users', CARLOS)));
+        await assertSucceeds(setDoc(doc(db(CARLOS), 'users', CARLOS), profile(CARLOS, 'STUDENT', { schoolId: OTRA })));
+    });
+
+    test('no se puede registrar en una escuela distinta a la de su dominio', async () => {
+        await env.withSecurityRulesDisabled((ctx) => deleteDoc(doc(ctx.firestore(), 'users', CARLOS)));
+        await assertFails(setDoc(doc(db(CARLOS), 'users', CARLOS), profile(CARLOS, 'STUDENT')));
+    });
+
+    test('no se puede cambiar de escuela', async () => {
+        await assertFails(updateDoc(doc(db(ALICE), 'users', ALICE), { schoolId: OTRA }));
+    });
+
+    test('dominios: se leen por id pero no se listan ni escriben', async () => {
+        const anon = env.unauthenticatedContext().firestore();
+        await assertSucceeds(getDoc(doc(anon, 'schoolDomains', 'alumnos.itsur.edu.mx')));
+        await assertFails(getDocs(collection(anon, 'schoolDomains')));
+        await assertFails(setDoc(doc(db(ALICE), 'schoolDomains', 'gmail.com'), { schoolId: ITSUR, role: 'TEACHER' }));
+        await assertFails(setDoc(doc(db(ADMIN), 'schools', 'nueva'), { name: 'x' }));
     });
 
     test('correo no institucional no puede crear perfil', async () => {
@@ -200,6 +253,8 @@ describe('users', () => {
 
     test('admin puede suspender usuarios', async () => {
         await assertSucceeds(updateDoc(doc(db(ADMIN), 'users', ALICE), { status: 'suspended' }));
+        await assertSucceeds(updateDoc(doc(db(SCHOOL_ADMIN), 'users', ALICE), { status: 'active' }));
+        await assertFails(updateDoc(doc(db(OTHER_ADMIN), 'users', ALICE), { status: 'suspended' }));
         await assertFails(updateDoc(doc(db(BOB), 'users', ALICE), { status: 'suspended' }));
     });
 });
@@ -208,11 +263,12 @@ describe('users', () => {
 
 describe('products', () => {
     test('miembro lista productos activos', async () => {
-        await assertSucceeds(getDocs(query(collection(db(ALICE), 'products'), where('status', '==', 'active'))));
+        await assertSucceeds(getDocs(query(collection(db(ALICE), 'products'), where('schoolId', '==', ITSUR), where('status', '==', 'active'))));
+        await assertSucceeds(getDocs(query(collection(db(BOB), 'products'), where('schoolId', '==', ITSUR), where('sellerId', '==', BOB))));
     });
 
     test('cuenta sin perfil no ve productos', async () => {
-        await assertFails(getDocs(query(collection(db(MALLORY), 'products'), where('status', '==', 'active'))));
+        await assertFails(getDocs(query(collection(db(MALLORY), 'products'), where('schoolId', '==', ITSUR), where('status', '==', 'active'))));
     });
 
     test('publicar producto propio', async () => {
@@ -275,6 +331,7 @@ describe('chats', () => {
             participants: [ALICE, BOB],
             buyerId: ALICE,
             sellerId: BOB,
+            schoolId: ITSUR,
             productId: 'p1',
             lastMessage: '',
             unreadCount: 0,
@@ -324,7 +381,7 @@ describe('chats', () => {
 
 describe('transactions', () => {
     test('vendedor registra venta (comprador identificado o anónimo)', async () => {
-        const base = { productId: 'p1', productTitle: 'Libro', price: 150, sellerId: BOB, sellerName: 'bob', quantity: 1, status: 'pending', createdAt: serverTimestamp() };
+        const base = { productId: 'p1', productTitle: 'Libro', price: 150, sellerId: BOB, sellerName: 'bob', schoolId: ITSUR, quantity: 1, status: 'pending', createdAt: serverTimestamp() };
         await assertSucceeds(addDoc(collection(db(BOB), 'transactions'), { ...base, buyerId: ALICE, buyerName: 'alice' }));
         await assertSucceeds(addDoc(collection(db(BOB), 'transactions'), { ...base, buyerId: 'anonymous', buyerName: 'Comprador externo' }));
     });
@@ -360,7 +417,7 @@ describe('transactions', () => {
 // ─── reviews ──────────────────────────────────────────────────────────────────
 
 describe('reviews', () => {
-    const review = { sellerId: BOB, reviewerId: ALICE, reviewerName: 'alice', rating: 5, comment: 'Excelente', productId: 'p1', productTitle: 'Libro' };
+    const review = { sellerId: BOB, schoolId: ITSUR, reviewerId: ALICE, reviewerName: 'alice', rating: 5, comment: 'Excelente', productId: 'p1', productTitle: 'Libro' };
 
     test('comprador deja reseña', async () => {
         await assertSucceeds(addDoc(collection(db(ALICE), 'reviews'), review));
@@ -372,7 +429,7 @@ describe('reviews', () => {
     });
 
     test('consultar reseñas de un vendedor', async () => {
-        await assertSucceeds(getDocs(query(collection(db(ALICE), 'reviews'), where('sellerId', '==', BOB))));
+        await assertSucceeds(getDocs(query(collection(db(ALICE), 'reviews'), where('schoolId', '==', ITSUR), where('sellerId', '==', BOB))));
     });
 });
 
@@ -381,22 +438,26 @@ describe('reviews', () => {
 describe('reports', () => {
     test('miembro crea un reporte', async () => {
         await assertSucceeds(addDoc(collection(db(ALICE), 'reports'), {
-            reporterId: ALICE, reporterName: 'alice', targetType: 'product', targetId: 'p1',
+            reporterId: ALICE, reporterName: 'alice', schoolId: ITSUR, targetType: 'product', targetId: 'p1',
             targetTitle: 'Libro', reason: 'spam', status: 'pending', createdAt: serverTimestamp(),
         }));
     });
 
     test('solo admin lee y resuelve reportes', async () => {
         await assertFails(getDocs(collection(db(ALICE), 'reports')));
-        await assertSucceeds(getDocs(query(collection(db(ADMIN), 'reports'), where('status', '==', 'pending'))));
+        await assertSucceeds(getDocs(query(collection(db(ADMIN), 'reports'), where('schoolId', '==', ITSUR), where('status', '==', 'pending'))));
         await assertSucceeds(updateDoc(doc(db(ADMIN), 'reports', 'r1'), { status: 'reviewed', reviewedAt: serverTimestamp() }));
     });
 
     test('admin obtiene estadísticas del dashboard', async () => {
-        const fs = db(ADMIN);
-        await assertSucceeds(getCountFromServer(collection(fs, 'users')));
-        await assertSucceeds(getCountFromServer(collection(fs, 'transactions')));
-        await assertSucceeds(getCountFromServer(query(collection(fs, 'reports'), where('status', '==', 'pending'))));
+        for (const adminId of [ADMIN, SCHOOL_ADMIN]) {
+            const fs = db(adminId);
+            const bySchool = where('schoolId', '==', ITSUR);
+            await assertSucceeds(getCountFromServer(query(collection(fs, 'users'), bySchool)));
+            await assertSucceeds(getCountFromServer(query(collection(fs, 'products'), bySchool, where('status', '==', 'active'))));
+            await assertSucceeds(getCountFromServer(query(collection(fs, 'transactions'), bySchool)));
+            await assertSucceeds(getCountFromServer(query(collection(fs, 'reports'), bySchool, where('status', '==', 'pending'))));
+        }
     });
 });
 
@@ -421,4 +482,58 @@ describe('notifications', () => {
 
 test('colecciones desconocidas están cerradas', async () => {
     await assertFails(setDoc(doc(db(ADMIN), 'otra', 'x'), { a: 1 }));
+});
+
+// ─── aislamiento entre escuelas ───────────────────────────────────────────────
+
+describe('escuelas separadas', () => {
+    test('no se ven productos de otra escuela', async () => {
+        await assertFails(getDoc(doc(db(ALICE), 'products', 'pOtra')));
+        await assertFails(getDocs(query(collection(db(ALICE), 'products'), where('schoolId', '==', OTRA), where('status', '==', 'active'))));
+        await assertSucceeds(getDoc(doc(db(CARLOS), 'products', 'pOtra')));
+    });
+
+    test('una consulta sin filtrar por escuela se rechaza', async () => {
+        await assertFails(getDocs(query(collection(db(ALICE), 'products'), where('status', '==', 'active'))));
+    });
+
+    test('no se ven perfiles de otra escuela', async () => {
+        await assertFails(getDoc(doc(db(ALICE), 'users', CARLOS)));
+    });
+
+    test('no se publica en otra escuela', async () => {
+        await assertFails(addDoc(collection(db(ALICE), 'products'), productData(ALICE, { schoolId: OTRA })));
+    });
+
+    test('no se abre chat con alguien de otra escuela', async () => {
+        const id = [ALICE, CARLOS].sort().join('_');
+        await assertFails(setDoc(doc(db(ALICE), 'chats', id), {
+            participants: [ALICE, CARLOS], buyerId: ALICE, sellerId: CARLOS, schoolId: ITSUR,
+        }));
+    });
+
+    test('no se registra venta ni reseña ni notificación hacia otra escuela', async () => {
+        await assertFails(addDoc(collection(db(BOB), 'transactions'), {
+            productId: 'p1', price: 1, sellerId: BOB, schoolId: ITSUR, buyerId: CARLOS, quantity: 1, status: 'pending',
+        }));
+        await assertFails(addDoc(collection(db(ALICE), 'reviews'), {
+            sellerId: CARLOS, schoolId: ITSUR, reviewerId: ALICE, rating: 1, comment: 'x', productId: 'pOtra',
+        }));
+        await assertFails(addDoc(collection(db(ALICE), 'notifications'), {
+            userId: CARLOS, type: 'general', title: 'spam', body: 'spam', isRead: false,
+        }));
+    });
+
+    test('admin de escuela solo modera su escuela', async () => {
+        await assertSucceeds(getDocs(query(collection(db(SCHOOL_ADMIN), 'reports'), where('schoolId', '==', ITSUR))));
+        await assertFails(getDocs(query(collection(db(SCHOOL_ADMIN), 'reports'), where('schoolId', '==', OTRA))));
+        await assertSucceeds(updateDoc(doc(db(SCHOOL_ADMIN), 'products', 'p1'), { status: 'deleted' }));
+        await assertFails(updateDoc(doc(db(SCHOOL_ADMIN), 'products', 'pOtra'), { status: 'deleted' }));
+        await assertFails(updateDoc(doc(db(OTHER_ADMIN), 'reports', 'r1'), { status: 'dismissed' }));
+    });
+
+    test('súper admin modera cualquier escuela', async () => {
+        await assertSucceeds(getDocs(query(collection(db(ADMIN), 'reports'), where('schoolId', '==', OTRA))));
+        await assertSucceeds(updateDoc(doc(db(ADMIN), 'products', 'pOtra'), { status: 'deleted' }));
+    });
 });

@@ -27,7 +27,7 @@ export default function MyProductsScreen() {
         if (!user) return;
         
         setLoading(true);
-        const unsubscribe = subscribeToMyProducts(user.id, (data) => {
+        const unsubscribe = subscribeToMyProducts(user.id, user.schoolId, (data) => {
             setProducts(data);
             setLoading(false);
         });

@@ -5,6 +5,9 @@ export interface User {
   displayName: string;
   email: string;
   role: Role;
+  schoolId: string;
+  /** Ausente = 'active'. 'suspended' bloquea el acceso (lo aplican las reglas). */
+  status?: 'active' | 'suspended';
   photoURL?: string;
   phoneNumber?: string;
   bio?: string;
