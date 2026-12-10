@@ -19,6 +19,8 @@ npx jest src/utils/__tests__/validators.test.ts   # single test file
 npx jest -t "test name"                           # single test by name
 npx tsc --noEmit          # type-check (no lint script exists)
 npm run build:web         # expo export --platform web + scripts/postbuild.js -> dist/
+npm run test:rules        # firestore.rules tests (firestore-tests/) on the Firestore emulator; needs Java
+npm run deploy:rules      # publish firestore.rules to the Firebase project (needs `firebase login`)
 ```
 
 - Copy `.env.template` to `.env` and fill in the `EXPO_PUBLIC_FIREBASE_*` values. `src/config/firebase.ts` reads them.
@@ -37,6 +39,8 @@ npm run build:web         # expo export --platform web + scripts/postbuild.js ->
 - Admins log in via `/auth/admin-login` (`loginAdmin`, which bypasses the domain check and requires `role === ADMIN` in the user's Firestore doc). Admin screens guard themselves client-side with `user.role !== Role.ADMIN`. `scripts_backup/CREATE_ADMIN.md` documents how admins are created.
 - Firebase Auth persistence differs by platform: `getAuth` on web, and `initializeAuth` with AsyncStorage on native (see `config/firebase.ts`).
 - `AuthContext` subscribes via `subscribeToAuthChanges` and exposes the Firestore `User` profile, not the Firebase user.
+
+**Security rules (`firestore.rules`):** deny-by-default, versioned in the repo and tested in `firestore-tests/rules.test.ts`. Access requires being a "member": signed in, with a `/users/{uid}` doc whose `status` is `active` (missing counts as active). That doc can only be created with an institutional email and a matching role, and `ADMIN` can't be self-assigned. When a service starts writing a new field, collection, or cross-user update, update the rules and add a test for it, or the write fails with `permission-denied` in production.
 
 **Service conventions:**
 - Mutations usually return `{ ...; error?: string }` or `{ success, error? }` with Spanish error messages, rather than throwing.

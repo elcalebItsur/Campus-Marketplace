@@ -1,0 +1,288 @@
+rules_version = '2';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Reglas de seguridad de Firestore — Marketplace ITSUR
+//
+// Principios:
+//  - Todo está denegado por defecto; cada colección abre solo lo que la app usa.
+//  - "Miembro" = usuario autenticado con perfil en /users cuyo estado es activo.
+//    El perfil solo se puede crear con un correo institucional, así que una
+//    cuenta de Firebase Auth creada con cualquier otro correo no ve nada.
+//  - El rol ADMIN nunca se puede asignar desde el cliente (se pone a mano en la
+//    consola de Firebase, ver scripts_backup/CREATE_ADMIN.md).
+//  - Un usuario con `status` distinto de 'active' (p. ej. 'suspended') pierde
+//    acceso. Si el campo no existe se considera activo (usuarios actuales).
+//
+// Probar: npm run test:rules   (usa el emulador de Firestore)
+// Publicar: npx firebase-tools deploy --only firestore:rules
+// ─────────────────────────────────────────────────────────────────────────────
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ─── Helpers ────────────────────────────────────────────────────────────
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function uid() {
+      return request.auth.uid;
+    }
+
+    function authEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function userPath(id) {
+      return /databases/$(database)/documents/users/$(id);
+    }
+
+    function profile() {
+      return get(userPath(uid())).data;
+    }
+
+    function isMember() {
+      return signedIn()
+        && exists(userPath(uid()))
+        && profile().get('status', 'active') == 'active';
+    }
+
+    function isAdmin() {
+      return isMember() && profile().role == 'ADMIN';
+    }
+
+    function isStudentEmail(email) {
+      return email.matches('^[^@]+@alumnos\\.itsur\\.edu\\.mx$');
+    }
+
+    function isTeacherEmail(email) {
+      return email.matches('^[^@]+@itsur\\.edu\\.mx$');
+    }
+
+    // Campos que cambian en este update
+    function changed() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    function unchanged(keys) {
+      return !changed().hasAny(keys);
+    }
+
+    function isShortString(value, max) {
+      return value is string && value.size() <= max;
+    }
+
+    function isOptionalShortString(data, key, max) {
+      return !(key in data) || data[key] == null || isShortString(data[key], max);
+    }
+
+    // ─── users ──────────────────────────────────────────────────────────────
+    // Lectura: cualquier miembro (avatar, nombre y rating del vendedor).
+    // Alta: solo el propio usuario, con correo institucional y rol acorde.
+    // Edición: el propio usuario, sin tocar id/email/role/status.
+    // `sellerRating` lo recalcula quien deja una reseña (ver reviewService).
+    match /users/{userId} {
+      allow read: if isMember() || (signedIn() && uid() == userId);
+
+      allow create: if signedIn()
+        && uid() == userId
+        && request.resource.data.id == userId
+        && request.resource.data.email.lower() == authEmail()
+        && (
+          (request.resource.data.role == 'STUDENT' && isStudentEmail(authEmail()))
+          || (request.resource.data.role == 'TEACHER' && isTeacherEmail(authEmail()))
+        )
+        && !('status' in request.resource.data)
+        && isShortString(request.resource.data.displayName, 100);
+
+      allow update: if isMember() && (
+        // El propio usuario edita su perfil
+        (uid() == userId
+          && unchanged(['id', 'email', 'role', 'status', 'createdAt', 'sellerRating'])
+          && isOptionalShortString(request.resource.data, 'bio', 500)
+          && isOptionalShortString(request.resource.data, 'major', 100)
+          && isOptionalShortString(request.resource.data, 'phoneNumber', 20))
+        // Otro miembro solo puede actualizar el promedio de reseñas
+        || (uid() != userId
+          && changed().hasOnly(['sellerRating'])
+          && request.resource.data.sellerRating is number
+          && request.resource.data.sellerRating >= 1
+          && request.resource.data.sellerRating <= 5)
+        // Admin: puede cambiar el estado (suspender / reactivar)
+        || (isAdmin() && changed().hasOnly(['status']))
+      );
+
+      allow delete: if false;
+    }
+
+    // ─── products ───────────────────────────────────────────────────────────
+    match /products/{productId} {
+      function validProduct(data) {
+        return isShortString(data.title, 200)
+          && data.title.size() > 0
+          && isShortString(data.description, 5000)
+          && data.price is number && data.price >= 0
+          && data.category is string
+          && data.images is list && data.images.size() <= 1
+          && (!('stock' in data) || (data.stock is int && data.stock >= 0));
+      }
+
+      allow read: if isMember();
+
+      allow create: if isMember()
+        && request.resource.data.sellerId == uid()
+        && request.resource.data.status == 'active'
+        && request.resource.data.viewCount == 0
+        && request.resource.data.isFeatured == false
+        && validProduct(request.resource.data);
+
+      allow update: if isMember() && (
+        // Dueño: editar, cambiar estado, reducir stock al vender
+        (resource.data.sellerId == uid()
+          && unchanged(['sellerId', 'isFeatured', 'viewCount', 'createdAt'])
+          && request.resource.data.status in ['active', 'sold', 'reserved', 'deleted']
+          && validProduct(request.resource.data))
+        // Cualquier miembro: sumar exactamente 1 vista
+        || (changed().hasOnly(['viewCount'])
+          && request.resource.data.viewCount == resource.data.get('viewCount', 0) + 1)
+        // Admin: moderación (ocultar / restaurar)
+        || (isAdmin() && changed().hasOnly(['status']))
+      );
+
+      allow delete: if isMember() && (resource.data.sellerId == uid() || isAdmin());
+    }
+
+    // ─── chats ──────────────────────────────────────────────────────────────
+    // El id del chat es "{uidA}_{uidB}" ordenado (ver buildChatId), así que
+    // la pertenencia se puede comprobar con el id aunque el doc aún no exista.
+    match /chats/{chatId} {
+      function isParticipantById() {
+        return uid() in chatId.split('_');
+      }
+
+      allow get: if isMember() && isParticipantById();
+      allow list: if isMember() && uid() in resource.data.participants;
+
+      allow create: if isMember()
+        && isParticipantById()
+        && request.resource.data.participants.size() == 2
+        && uid() in request.resource.data.participants
+        && request.resource.data.buyerId != request.resource.data.sellerId
+        && request.resource.data.buyerId in request.resource.data.participants
+        && request.resource.data.sellerId in request.resource.data.participants
+        && chatId == (request.resource.data.buyerId < request.resource.data.sellerId
+              ? request.resource.data.buyerId + '_' + request.resource.data.sellerId
+              : request.resource.data.sellerId + '_' + request.resource.data.buyerId);
+
+      allow update: if isMember()
+        && uid() in resource.data.participants
+        && unchanged(['participants', 'buyerId', 'sellerId'])
+        && isOptionalShortString(request.resource.data, 'lastMessage', 2000);
+
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow read: if isMember() && uid() in chatId.split('_');
+
+        allow create: if isMember()
+          && uid() in chatId.split('_')
+          && exists(/databases/$(database)/documents/chats/$(chatId))
+          && request.resource.data.senderId == uid()
+          && request.resource.data.chatId == chatId
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 2000;
+
+        allow update, delete: if false;
+      }
+    }
+
+    // ─── transactions ───────────────────────────────────────────────────────
+    match /transactions/{txId} {
+      allow read: if isMember() && (
+        resource.data.sellerId == uid()
+        || resource.data.buyerId == uid()
+        || isAdmin()
+      );
+
+      // Solo el vendedor registra la venta
+      allow create: if isMember()
+        && request.resource.data.sellerId == uid()
+        && request.resource.data.buyerId != uid()
+        && request.resource.data.status == 'pending'
+        && request.resource.data.price is number
+        && request.resource.data.quantity is int
+        && request.resource.data.quantity >= 1;
+
+      allow update: if isMember()
+        && resource.data.status == 'pending'
+        && changed().hasOnly(['status', 'completedAt'])
+        && (
+          // Comprador confirma que recibió
+          (resource.data.buyerId == uid() && request.resource.data.status == 'completed')
+          // Vendedor cancela
+          || (resource.data.sellerId == uid() && request.resource.data.status == 'cancelled')
+          || isAdmin()
+        );
+
+      allow delete: if false;
+    }
+
+    // ─── reviews ────────────────────────────────────────────────────────────
+    match /reviews/{reviewId} {
+      allow read: if isMember();
+
+      allow create: if isMember()
+        && request.resource.data.reviewerId == uid()
+        && request.resource.data.sellerId != uid()
+        && request.resource.data.rating is int
+        && request.resource.data.rating >= 1
+        && request.resource.data.rating <= 5
+        && isOptionalShortString(request.resource.data, 'comment', 1000);
+
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    // ─── reports ────────────────────────────────────────────────────────────
+    match /reports/{reportId} {
+      allow read: if isAdmin();
+
+      allow create: if isMember()
+        && request.resource.data.reporterId == uid()
+        && request.resource.data.status == 'pending'
+        && request.resource.data.targetType in ['product', 'user']
+        && request.resource.data.reason in ['spam', 'inappropriate', 'fraud', 'other']
+        && isOptionalShortString(request.resource.data, 'details', 2000);
+
+      allow update: if isAdmin() && changed().hasOnly(['status', 'reviewedAt']);
+      allow delete: if isAdmin();
+    }
+
+    // ─── notifications ──────────────────────────────────────────────────────
+    // Las crea el cliente de quien origina el evento (mensaje, venta, etc.),
+    // así que cualquier miembro puede crear una para otro usuario.
+    match /notifications/{notifId} {
+      allow read: if isMember() && resource.data.userId == uid();
+
+      allow create: if isMember()
+        && request.resource.data.userId is string
+        && request.resource.data.isRead == false
+        && request.resource.data.type in ['message', 'sold', 'confirmed', 'report_resolved', 'general']
+        && isShortString(request.resource.data.title, 200)
+        && isShortString(request.resource.data.body, 500);
+
+      allow update: if isMember()
+        && resource.data.userId == uid()
+        && changed().hasOnly(['isRead']);
+
+      allow delete: if isMember() && resource.data.userId == uid();
+    }
+
+    // ─── Todo lo demás: denegado ────────────────────────────────────────────
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
