@@ -30,6 +30,7 @@ function toISO(v: unknown): string {
 
 export interface CreateReportParams {
     reporterId: string;
+    schoolId: string;
     reporterName: string;
     targetType: ReportTargetType;
     targetId: string;
@@ -49,6 +50,7 @@ export async function createReport(params: CreateReportParams): Promise<{ succes
         const raw: Record<string, unknown> = {
             reporterId: params.reporterId,
             reporterName: params.reporterName,
+            schoolId: params.schoolId,
             targetType: params.targetType,
             targetId: params.targetId,
             targetTitle: params.targetTitle,
@@ -65,12 +67,13 @@ export async function createReport(params: CreateReportParams): Promise<{ succes
     }
 }
 
-/** Admin: fetch all reports, optionally filtered by status */
-export async function getReports(status?: ReportStatus): Promise<Report[]> {
+/** Admin: fetch a school's reports, optionally filtered by status */
+export async function getReports(schoolId: string, status?: ReportStatus): Promise<Report[]> {
     try {
+        const bySchool = where('schoolId', '==', schoolId);
         const q = status
-            ? query(collection(db, COL), where('status', '==', status))
-            : query(collection(db, COL));
+            ? query(collection(db, COL), bySchool, where('status', '==', status))
+            : query(collection(db, COL), bySchool);
         const snap = await getDocs(q);
         const reports = snap.docs.map(d => {
             const data = d.data();

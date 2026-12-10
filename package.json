@@ -9,7 +9,9 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "build:web": "npx expo export --platform web && node scripts/postbuild.js",
-    "test": "jest"
+    "test": "jest",
+    "test:rules": "npx -y firebase-tools@15.39.0 emulators:exec --only firestore --project demo-marketplace \"jest -c jest.rules.config.js\"",
+    "deploy:rules": "npx -y firebase-tools@15.39.0 deploy --only firestore:rules"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",
@@ -35,8 +37,10 @@
     "react-native-web": "^0.21.0"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.2",
     "@types/jest": "^29.5.14",
     "@types/react": "~19.1.0",
+    "firebase-admin": "^14.6.0",
     "jest": "^29.7.0",
     "jest-expo": "^55.0.17",
     "ts-jest": "^29.4.9",

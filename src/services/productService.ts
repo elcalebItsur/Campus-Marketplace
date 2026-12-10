@@ -41,11 +41,12 @@ function mapProduct(d: { id: string; data(): Record<string, unknown> }): Product
     } as Product;
 }
 
-/** Get all active products, newest first */
-export const getProducts = async (): Promise<Product[]> => {
+/** Get all active products of a school, newest first */
+export const getProducts = async (schoolId: string): Promise<Product[]> => {
     try {
         const q = query(
             collection(db, COLLECTION),
+            where('schoolId', '==', schoolId),
             where('status', '==', 'active'),
             limit(200)
         );
@@ -76,11 +77,12 @@ export const getProductById = async (id: string): Promise<Product | undefined> =
     }
 };
 
-/** Get products for a specific seller */
-export const getMyProducts = async (userId: string): Promise<Product[]> => {
+/** Get products for a specific seller (schoolId is required by the security rules) */
+export const getMyProducts = async (userId: string, schoolId: string): Promise<Product[]> => {
     try {
         const q = query(
             collection(db, COLLECTION),
+            where('schoolId', '==', schoolId),
             where('sellerId', '==', userId)
         );
         const snap = await getDocs(q);
@@ -97,12 +99,14 @@ export const getMyProducts = async (userId: string): Promise<Product[]> => {
 
 // ─── Real-time Subscriptions ──────────────────────────────────────────────────
 
-/** Subscribe to active products */
+/** Subscribe to active products of a school */
 export const subscribeToProducts = (
+    schoolId: string,
     callback: (products: Product[], hasError?: boolean) => void
 ): () => void => {
     const q = query(
         collection(db, COLLECTION),
+        where('schoolId', '==', schoolId),
         where('status', '==', 'active'),
         limit(200)
     );
@@ -142,10 +146,12 @@ export const subscribeToProductById = (
 /** Subscribe to products for a specific seller */
 export const subscribeToMyProducts = (
     userId: string,
+    schoolId: string,
     callback: (products: Product[]) => void
 ): () => void => {
     const q = query(
         collection(db, COLLECTION),
+        where('schoolId', '==', schoolId),
         where('sellerId', '==', userId)
     );
 
@@ -192,8 +198,10 @@ export const createProduct = async (
             }
         }
 
+        // Strip undefined values (e.g. empty location): Firestore rejects them
+        const defined = Object.fromEntries(Object.entries(productData).filter(([, v]) => v !== undefined));
         const payload = {
-            ...productData,
+            ...defined,
             images: imageUrls,
             status: 'active',
             viewCount: 0,
@@ -214,10 +222,12 @@ export const createProduct = async (
 /** Update any fields on a product (seller only) */
 export const updateProduct = async (
     id: string,
-    data: Partial<Omit<Product, 'id' | 'sellerId' | 'createdAt'>>
+    data: Partial<Omit<Product, 'id' | 'sellerId' | 'schoolId' | 'createdAt'>>
 ): Promise<{ success: boolean; error?: string }> => {
     try {
-        await updateDoc(doc(db, COLLECTION, id), data);
+        // Strip undefined values: Firestore rejects them
+        const clean = Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined));
+        await updateDoc(doc(db, COLLECTION, id), clean);
         return { success: true };
     } catch (error) {
         logger.error('updateProduct error');

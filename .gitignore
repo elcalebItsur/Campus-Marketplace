@@ -60,3 +60,7 @@ ui-debug.log*
 # Otros archivos temporales
 *.log
 .temp/
+
+# Firebase service account keys (scripts/schools.js) — never commit
+*firebase-adminsdk*.json
+serviceAccount*.json

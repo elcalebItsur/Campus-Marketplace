@@ -14,7 +14,7 @@ import { colors } from '@/theme/colors';
 import { typography } from '@/theme/typography';
 import { getSafeTopInset, getSafeBottomInset } from '@/utils/pwa';
 import { useAuth } from '@/context/AuthContext';
-import { Role } from '@/types/role';
+import { isAdminRole } from '@/types/role';
 import { AdminDashboardView } from '@/components/admin/AdminDashboardView';
 import { useDebounce } from '@/utils/useDebounce';
 import { SkeletonCard } from '@/components/ui/SkeletonCard';
@@ -56,10 +56,11 @@ export default function HomeScreen() {
     const [maxPrice, setMaxPrice] = useState('');
     const [selectedCondition, setSelectedCondition] = useState<string | null>(null);
     const debouncedSearch = useDebounce(searchQuery, 300);
-    const { user } = useAuth();
+    const { user, school } = useAuth();
     const router = useRouter();
     const insets = useSafeAreaInsets();
     const { width } = useWindowDimensions();
+    const schoolId = user?.schoolId;
 
     const isLargeScreen = width > 1080;
     const isMobileWeb = Platform.OS === 'web' && width <= 800;
@@ -70,9 +71,10 @@ export default function HomeScreen() {
     const cardWidth = (availableGridWidth - (numColumns - 1) * 10) / numColumns;
 
     useEffect(() => {
+        if (!schoolId) return;
         setLoading(true);
         setLoadError(false);
-        const unsubscribe = subscribeToProducts((data, hasError) => {
+        const unsubscribe = subscribeToProducts(schoolId, (data, hasError) => {
             setProducts(data);
             setLoadError(Boolean(hasError));
             setLoading(false);
@@ -80,7 +82,7 @@ export default function HomeScreen() {
         });
 
         return () => unsubscribe();
-    }, [refreshKey]);
+    }, [refreshKey, schoolId]);
 
     const handleRefresh = () => {
         setRefreshing(true);
@@ -127,7 +129,7 @@ export default function HomeScreen() {
         );
     };
 
-    if (user?.role === Role.ADMIN && !showMarketplace) {
+    if (isAdminRole(user?.role) && !showMarketplace) {
         return (
             <View style={styles.root}>
                 <View style={[styles.topBar, { paddingTop: insets.top + 10, paddingBottom: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]}>
@@ -192,7 +194,7 @@ export default function HomeScreen() {
                                 </View>
                             </View>
                             <View style={{ flexDirection: 'row', gap: 10 }}>
-                                {user?.role === Role.ADMIN && (
+                                {isAdminRole(user?.role) && (
                                     <TouchableOpacity
                                         style={[styles.notificationBtn, isLargeScreen && styles.notificationBtnWeb]}
                                         onPress={() => setShowMarketplace(false)}
@@ -234,7 +236,7 @@ export default function HomeScreen() {
                     {isLargeScreen && (
                         <View style={styles.heroBanner}>
                             <View style={styles.heroContent}>
-                                <Text style={styles.heroTitle}>Marketplace Escolar ITSUR</Text>
+                                <Text style={styles.heroTitle}>Marketplace Escolar {school?.shortName ?? ''}</Text>
                                 <Text style={styles.heroSubtitle}>Compra y vende tus materiales escolares de forma segura con tus compañeros.</Text>
                                 <TouchableOpacity 
                                     style={styles.heroButton}

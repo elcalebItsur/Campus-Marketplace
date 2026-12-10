@@ -47,6 +47,7 @@ function mapDoc(d: { id: string; data(): Record<string, unknown> }): Review {
 
 export interface AddReviewParams {
     sellerId: string;
+    schoolId: string;
     reviewerId: string;
     reviewerName: string;
     rating: 1 | 2 | 3 | 4 | 5;
@@ -68,6 +69,7 @@ export async function addReview(
         const existing = await getDocs(
             query(
                 collection(db, REVIEWS),
+                where('schoolId', '==', params.schoolId),
                 where('reviewerId', '==', params.reviewerId),
                 where('productId', '==', params.productId),
             )
@@ -82,7 +84,7 @@ export async function addReview(
         });
 
         // Recompute seller average rating
-        await _updateSellerRating(params.sellerId);
+        await _updateSellerRating(params.sellerId, params.schoolId);
 
         return { success: true };
     } catch (err) {
@@ -92,10 +94,10 @@ export async function addReview(
 }
 
 /** Fetch all reviews for a seller, compute avg, persist to /users/{sellerId} */
-async function _updateSellerRating(sellerId: string): Promise<void> {
+async function _updateSellerRating(sellerId: string, schoolId: string): Promise<void> {
     try {
         const snap = await getDocs(
-            query(collection(db, REVIEWS), where('sellerId', '==', sellerId))
+            query(collection(db, REVIEWS), where('schoolId', '==', schoolId), where('sellerId', '==', sellerId))
         );
         if (snap.empty) return;
         const avg =
@@ -112,10 +114,10 @@ async function _updateSellerRating(sellerId: string): Promise<void> {
 
 // ─── Fetch reviews (one-shot) ─────────────────────────────────────────────────
 
-export async function getSellerReviews(sellerId: string): Promise<Review[]> {
+export async function getSellerReviews(sellerId: string, schoolId: string): Promise<Review[]> {
     try {
         const snap = await getDocs(
-            query(collection(db, REVIEWS), where('sellerId', '==', sellerId))
+            query(collection(db, REVIEWS), where('schoolId', '==', schoolId), where('sellerId', '==', sellerId))
         );
         const reviews = snap.docs.map(mapDoc);
         return reviews.sort(
@@ -128,11 +130,12 @@ export async function getSellerReviews(sellerId: string): Promise<Review[]> {
 }
 
 /** Check if a user already reviewed a specific product */
-export async function hasReviewed(reviewerId: string, productId: string): Promise<boolean> {
+export async function hasReviewed(reviewerId: string, productId: string, schoolId: string): Promise<boolean> {
     try {
         const snap = await getDocs(
             query(
                 collection(db, REVIEWS),
+                where('schoolId', '==', schoolId),
                 where('reviewerId', '==', reviewerId),
                 where('productId', '==', productId),
             )
@@ -148,9 +151,10 @@ export async function hasReviewed(reviewerId: string, productId: string): Promis
 /** Subscribe to ALL reviews for a seller (newest first, client-sorted) */
 export function subscribeToSellerReviews(
     sellerId: string,
+    schoolId: string,
     callback: (reviews: Review[]) => void
 ): () => void {
-    const q = query(collection(db, REVIEWS), where('sellerId', '==', sellerId));
+    const q = query(collection(db, REVIEWS), where('schoolId', '==', schoolId), where('sellerId', '==', sellerId));
     return onSnapshot(q, (snap) => {
         const reviews = snap.docs
             .map(mapDoc)

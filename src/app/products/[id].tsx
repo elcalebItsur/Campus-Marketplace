@@ -89,7 +89,7 @@ export default function ProductDetailScreen() {
     const [reportReason, setReportReason] = useState<ReportReason>('spam');
     const [reportSubmitting, setReportSubmitting] = useState(false);
     const router = useRouter();
-    const { user } = useAuth();
+    const { user, school } = useAuth();
     const { showToast } = useToast();
     const { width, height } = useWindowDimensions();
     const isMobileWeb = Platform.OS === 'web' && width <= 900;
@@ -125,14 +125,14 @@ export default function ProductDetailScreen() {
 
     // Real-time reviews for the seller
     useEffect(() => {
-        if (!product?.sellerId) return;
-        return subscribeToSellerReviews(product.sellerId, setReviews);
-    }, [product?.sellerId]);
+        if (!product?.sellerId || !product.schoolId) return;
+        return subscribeToSellerReviews(product.sellerId, product.schoolId, setReviews);
+    }, [product?.sellerId, product?.schoolId]);
 
     // Check if current user already reviewed this product
     useEffect(() => {
         if (!user || !product) return;
-        hasReviewed(user.id, product.id).then(setAlreadyReviewed);
+        hasReviewed(user.id, product.id, product.schoolId).then(setAlreadyReviewed);
     }, [user, product?.id]);
 
     useEffect(() => {
@@ -207,6 +207,7 @@ export default function ProductDetailScreen() {
                 price: product.price,
                 sellerId: user.id,
                 sellerName: user.displayName,
+                schoolId: product.schoolId,
                 buyerId: buyerId ?? 'anonymous',
                 buyerName: buyerName ?? 'Comprador externo',
                 quantity: saleQuantity,
@@ -297,7 +298,7 @@ export default function ProductDetailScreen() {
         if (!product) return;
         await Share.share({
             title: product.title,
-            message: `${product.title} — $${product.price.toFixed(2)} en Marketplace ITSUR`,
+            message: `${product.title} — $${product.price.toFixed(2)} en Marketplace ${school?.shortName ?? ''}`,
         });
     };
 
@@ -307,6 +308,7 @@ export default function ProductDetailScreen() {
         const { success, error } = await createReport({
             reporterId: user.id,
             reporterName: user.displayName,
+            schoolId: product.schoolId,
             targetType: 'product',
             targetId: product.id,
             targetTitle: product.title,
@@ -584,6 +586,7 @@ export default function ProductDetailScreen() {
                                                     sellerId: product.sellerId,
                                                     sellerName: product.sellerName,
                                                     sellerPhoto: sellerPhoto,
+                                                    schoolId: product.schoolId,
                                                     productId: product.id,
                                                     productTitle: product.title,
                                                     productImage: product.images?.[0],
@@ -706,6 +709,7 @@ export default function ProductDetailScreen() {
                     }}
                     sellerId={product.sellerId}
                     sellerName={product.sellerName}
+                    schoolId={product.schoolId}
                     reviewerId={user.id}
                     reviewerName={user.displayName}
                     productId={product.id}
@@ -849,6 +853,7 @@ export default function ProductDetailScreen() {
                                             price: product.price,
                                             sellerId: user.id,
                                             sellerName: user.displayName,
+                                            schoolId: product.schoolId,
                                             buyerId: 'anonymous',
                                             buyerName: 'Comprador externo',
                                             quantity: saleQuantity,

@@ -49,6 +49,7 @@ export interface GetOrCreateChatParams {
     buyerName: string;
     sellerId: string;
     sellerName: string;
+    schoolId: string;
     productId: string;
     productTitle: string;
     productImage?: string;
@@ -118,6 +119,7 @@ export async function getOrCreateChat(params: GetOrCreateChatParams): Promise<{ 
             },
             buyerId: params.buyerId,
             sellerId: params.sellerId,
+            schoolId: params.schoolId,
             lastMessage: '',
             lastMessageAt: serverTimestamp(),
             unreadCount: 0,

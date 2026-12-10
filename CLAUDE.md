@@ -19,6 +19,9 @@ npx jest src/utils/__tests__/validators.test.ts   # single test file
 npx jest -t "test name"                           # single test by name
 npx tsc --noEmit          # type-check (no lint script exists)
 npm run build:web         # expo export --platform web + scripts/postbuild.js -> dist/
+npm run test:rules        # firestore.rules tests (firestore-tests/) on the Firestore emulator; needs Java
+npm run deploy:rules      # publish firestore.rules to the Firebase project (needs `firebase login`)
+node scripts/schools.js   # manage schools/domains/admin roles (needs GOOGLE_APPLICATION_CREDENTIALS); see file header
 ```
 
 - Copy `.env.template` to `.env` and fill in the `EXPO_PUBLIC_FIREBASE_*` values. `src/config/firebase.ts` reads them.
@@ -31,12 +34,19 @@ npm run build:web         # expo export --platform web + scripts/postbuild.js ->
 
 **Routing / auth gate:** `src/app/_layout.tsx` wraps the app in `SafeAreaProvider > AuthProvider > ToastProvider`. It redirects unauthenticated users to `/auth/login` and logged-in users away from `auth/*` to `/(tabs)`. New stack screens and their header options are registered here. Main navigation is `src/app/(tabs)/` (index, chats, publish, profile).
 
-**Auth & roles** (`services/authService.ts`, `utils/validators.ts`, `constants/validation.ts`):
-- Registration and normal login require an institutional email. `@alumnos.itsur.edu.mx` maps to `Role.STUDENT` and `@itsur.edu.mx` maps to `Role.TEACHER`. The student domain also ends with the teacher domain, so domain checks must exclude students explicitly.
-- `Role` is an uppercase string enum (`STUDENT | TEACHER | ADMIN`). `docs/Arquitectura_Base_de_Datos.md` shows lowercase values, but the code is authoritative.
-- Admins log in via `/auth/admin-login` (`loginAdmin`, which bypasses the domain check and requires `role === ADMIN` in the user's Firestore doc). Admin screens guard themselves client-side with `user.role !== Role.ADMIN`. `scripts_backup/CREATE_ADMIN.md` documents how admins are created.
+**Multi-school (tenants):** the marketplace is split by school. `/schools/{schoolId}` holds the name, and `/schoolDomains/{domain}` maps an email domain (e.g. `alumnos.itsur.edu.mx`) to `{ schoolId, role }`. Both are managed only with `scripts/schools.js` (Admin SDK: `add-school`, `migrate`, `set-role`), never from the app. Every `users`, `products`, `chats`, `transactions`, `reviews` and `reports` doc carries `schoolId`, and schools never see each other's data.
+- **Every list query on `products`, `users`, `reviews` or `reports` must include `where('schoolId', '==', user.schoolId)`.** Otherwise the rules reject the whole query, not just the other schools' docs. Chats, transactions and notifications are queried by participant/owner, so they don't need it.
+- New docs take `schoolId` from the current user, or from the product when the action is about a product.
+- `AuthContext` exposes `school` (the `School` doc), so UI text uses `school?.shortName` instead of hardcoding "ITSUR".
+
+**Auth & roles** (`services/authService.ts`, `services/schoolService.ts`, `types/role.ts`):
+- Registration and login look up the email's domain in `/schoolDomains` (`lookupSchoolForEmail`); the school and role come from there. No domains are hardcoded in the app. `ensureProfile` creates the `/users` doc on first login (email or Google) and signs out if the domain isn't registered or the account is suspended.
+- `Role` is an uppercase string enum: `STUDENT`, `TEACHER`, `SCHOOL_ADMIN` (moderates only their school), `ADMIN` (platform super admin). Use `isAdminRole()` / `isSuperAdmin()` instead of comparing to `Role.ADMIN`. Admin roles are assigned only with `node scripts/schools.js set-role`. `docs/Arquitectura_Base_de_Datos.md` shows lowercase values, but the code is authoritative.
+- Admins log in via `/auth/admin-login` (`loginAdmin`, which doesn't require an institutional email). Admin views are scoped to the admin's own `schoolId`.
 - Firebase Auth persistence differs by platform: `getAuth` on web, and `initializeAuth` with AsyncStorage on native (see `config/firebase.ts`).
-- `AuthContext` subscribes via `subscribeToAuthChanges` and exposes the Firestore `User` profile, not the Firebase user.
+- `AuthContext` subscribes via `subscribeToAuthChanges` and exposes the Firestore `User` profile (not the Firebase user). It reports `null` while the profile doesn't exist yet or is suspended.
+
+**Security rules (`firestore.rules`):** deny-by-default, versioned in the repo and tested in `firestore-tests/rules.test.ts`. Access requires being a "member": signed in, with a `/users/{uid}` doc whose `status` is `active` (missing counts as active). That doc can only be created with a registered domain, and its `schoolId` and `role` must match `/schoolDomains`. Cross-user writes (chat, sale, review, notification) require the other user to be from the same school. When a service starts writing a new field, collection, or cross-user update, update the rules and add a test for it, or the write fails with `permission-denied` in production.
 
 **Service conventions:**
 - Mutations usually return `{ ...; error?: string }` or `{ success, error? }` with Spanish error messages, rather than throwing.

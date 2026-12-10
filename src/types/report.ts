@@ -5,6 +5,7 @@ export type ReportTargetType = 'product' | 'user';
 export interface Report {
     id: string;
     reporterId: string;
+    schoolId: string;
     reporterName: string;
     targetType: ReportTargetType;
     targetId: string;

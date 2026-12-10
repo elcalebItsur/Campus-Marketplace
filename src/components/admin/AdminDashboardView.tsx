@@ -41,14 +41,16 @@ export function AdminDashboardView() {
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
 
+    const schoolId = user?.schoolId;
     const loadStats = useCallback(async () => {
-        const s = await getAdminStats();
+        if (!schoolId) return;
+        const s = await getAdminStats(schoolId);
         setStats(s);
-    }, []);
+    }, [schoolId]);
 
     useEffect(() => {
         loadStats().finally(() => setLoading(false));
-    }, []);
+    }, [loadStats]);
 
     const onRefresh = async () => {
         setRefreshing(true);

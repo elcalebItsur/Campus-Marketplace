@@ -1,0 +1,348 @@
+rules_version = '2';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Reglas de seguridad de Firestore — Marketplace ITSUR
+//
+// Principios:
+//  - Todo está denegado por defecto; cada colección abre solo lo que la app usa.
+//  - "Miembro" = usuario autenticado con perfil en /users cuyo estado es activo.
+//    El perfil solo se puede crear con un correo cuyo dominio esté registrado
+//    en /schoolDomains, así que una cuenta de Firebase Auth con cualquier otro
+//    correo no ve nada.
+//  - Escuelas separadas: cada perfil tiene `schoolId` y solo ve productos,
+//    usuarios, reseñas y reportes de su escuela. Chats y transacciones se
+//    limitan a sus participantes, que siempre son de la misma escuela.
+//  - Roles de administración (nunca asignables desde el cliente; se ponen a
+//    mano en la consola de Firebase):
+//      SCHOOL_ADMIN  modera solo su escuela
+//      ADMIN         súper admin de la plataforma, modera cualquier escuela
+//  - Un usuario con `status` distinto de 'active' (p. ej. 'suspended') pierde
+//    acceso. Si el campo no existe se considera activo (usuarios actuales).
+//
+// Probar: npm run test:rules   (usa el emulador de Firestore)
+// Publicar: npx firebase-tools deploy --only firestore:rules
+// ─────────────────────────────────────────────────────────────────────────────
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ─── Helpers ────────────────────────────────────────────────────────────
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function uid() {
+      return request.auth.uid;
+    }
+
+    function authEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function userPath(id) {
+      return /databases/$(database)/documents/users/$(id);
+    }
+
+    function profile() {
+      return get(userPath(uid())).data;
+    }
+
+    function isMember() {
+      return signedIn()
+        && exists(userPath(uid()))
+        && profile().get('status', 'active') == 'active';
+    }
+
+    function mySchool() {
+      return profile().schoolId;
+    }
+
+    function isSuperAdmin() {
+      return isMember() && profile().role == 'ADMIN';
+    }
+
+    // Admin con autoridad sobre un documento que tiene `schoolId`
+    function canModerate(data) {
+      return isMember() && (
+        profile().role == 'ADMIN'
+        || (profile().role == 'SCHOOL_ADMIN' && data.schoolId == mySchool())
+      );
+    }
+
+    // El documento es de la escuela del usuario (o el usuario es súper admin)
+    function inMySchool(data) {
+      return isMember() && (data.schoolId == mySchool() || profile().role == 'ADMIN');
+    }
+
+    // Otro usuario existente y de mi escuela (destinatarios, vendedores, compradores)
+    function isSchoolmate(otherUid) {
+      return exists(userPath(otherUid))
+        && get(userPath(otherUid)).data.schoolId == mySchool();
+    }
+
+    function emailDomain() {
+      return authEmail().split('@')[1];
+    }
+
+    function domainPath() {
+      return /databases/$(database)/documents/schoolDomains/$(emailDomain());
+    }
+
+    // Campos que cambian en este update
+    function changed() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    function unchanged(keys) {
+      return !changed().hasAny(keys);
+    }
+
+    function isShortString(value, max) {
+      return value is string && value.size() <= max;
+    }
+
+    function isOptionalShortString(data, key, max) {
+      return !(key in data) || data[key] == null || isShortString(data[key], max);
+    }
+
+    // ─── schools / schoolDomains ────────────────────────────────────────────
+    // Se administran con scripts/schools.js (Admin SDK), nunca desde la app.
+    match /schools/{schoolId} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
+    // Lectura pública por id para validar el correo antes de crear la cuenta.
+    // No se pueden listar.
+    match /schoolDomains/{domain} {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // ─── users ──────────────────────────────────────────────────────────────
+    // Lectura: miembros de la misma escuela (avatar, nombre, rating).
+    // Alta: solo el propio usuario; escuela y rol salen de /schoolDomains.
+    // Edición: el propio usuario, sin tocar id/email/role/status/schoolId.
+    // `sellerRating` lo recalcula quien deja una reseña (ver reviewService).
+    match /users/{userId} {
+      allow read: if (signedIn() && uid() == userId) || inMySchool(resource.data);
+
+      allow create: if signedIn()
+        && uid() == userId
+        && authEmail().matches('^[^@]+@[^@]+$')
+        && exists(domainPath())
+        && request.resource.data.id == userId
+        && request.resource.data.email.lower() == authEmail()
+        && request.resource.data.schoolId == get(domainPath()).data.schoolId
+        && request.resource.data.role == get(domainPath()).data.role
+        && !('status' in request.resource.data)
+        && isShortString(request.resource.data.displayName, 100);
+
+      allow update: if isMember() && (
+        // El propio usuario edita su perfil
+        (uid() == userId
+          && unchanged(['id', 'email', 'role', 'status', 'schoolId', 'createdAt', 'sellerRating'])
+          && isOptionalShortString(request.resource.data, 'bio', 500)
+          && isOptionalShortString(request.resource.data, 'major', 100)
+          && isOptionalShortString(request.resource.data, 'phoneNumber', 20))
+        // Otro miembro de la escuela solo puede actualizar el promedio de reseñas
+        || (uid() != userId
+          && resource.data.schoolId == mySchool()
+          && changed().hasOnly(['sellerRating'])
+          && request.resource.data.sellerRating is number
+          && request.resource.data.sellerRating >= 1
+          && request.resource.data.sellerRating <= 5)
+        // Admin: puede cambiar el estado (suspender / reactivar)
+        || (uid() != userId
+          && canModerate(resource.data)
+          && changed().hasOnly(['status'])
+          && request.resource.data.status in ['active', 'suspended'])
+      );
+
+      allow delete: if false;
+    }
+
+    // ─── products ───────────────────────────────────────────────────────────
+    match /products/{productId} {
+      function validProduct(data) {
+        return isShortString(data.title, 200)
+          && data.title.size() > 0
+          && isShortString(data.description, 5000)
+          && data.price is number && data.price >= 0
+          && data.category is string
+          && data.images is list && data.images.size() <= 1
+          && (!('stock' in data) || (data.stock is int && data.stock >= 0));
+      }
+
+      allow read: if inMySchool(resource.data);
+
+      allow create: if isMember()
+        && request.resource.data.sellerId == uid()
+        && request.resource.data.schoolId == mySchool()
+        && request.resource.data.status == 'active'
+        && request.resource.data.viewCount == 0
+        && request.resource.data.isFeatured == false
+        && validProduct(request.resource.data);
+
+      allow update: if isMember() && (
+        // Dueño: editar, cambiar estado, reducir stock al vender
+        (resource.data.sellerId == uid()
+          && unchanged(['sellerId', 'schoolId', 'isFeatured', 'viewCount', 'createdAt'])
+          && request.resource.data.status in ['active', 'sold', 'reserved', 'deleted']
+          && validProduct(request.resource.data))
+        // Cualquier miembro de la escuela: sumar exactamente 1 vista
+        || (resource.data.schoolId == mySchool()
+          && changed().hasOnly(['viewCount'])
+          && request.resource.data.viewCount == resource.data.get('viewCount', 0) + 1)
+        // Admin: moderación (ocultar / restaurar)
+        || (canModerate(resource.data) && changed().hasOnly(['status']))
+      );
+
+      allow delete: if isMember() && (resource.data.sellerId == uid() || canModerate(resource.data));
+    }
+
+    // ─── chats ──────────────────────────────────────────────────────────────
+    // El id del chat es "{uidA}_{uidB}" ordenado (ver buildChatId), así que
+    // la pertenencia se puede comprobar con el id aunque el doc aún no exista.
+    match /chats/{chatId} {
+      function isParticipantById() {
+        return uid() in chatId.split('_');
+      }
+
+      allow get: if isMember() && isParticipantById();
+      allow list: if isMember() && uid() in resource.data.participants;
+
+      allow create: if isMember()
+        && isParticipantById()
+        && request.resource.data.participants.size() == 2
+        && uid() in request.resource.data.participants
+        && request.resource.data.buyerId != request.resource.data.sellerId
+        && request.resource.data.buyerId in request.resource.data.participants
+        && request.resource.data.sellerId in request.resource.data.participants
+        && request.resource.data.schoolId == mySchool()
+        && isSchoolmate(request.resource.data.buyerId == uid()
+              ? request.resource.data.sellerId
+              : request.resource.data.buyerId)
+        && chatId == (request.resource.data.buyerId < request.resource.data.sellerId
+              ? request.resource.data.buyerId + '_' + request.resource.data.sellerId
+              : request.resource.data.sellerId + '_' + request.resource.data.buyerId);
+
+      allow update: if isMember()
+        && uid() in resource.data.participants
+        && unchanged(['participants', 'buyerId', 'sellerId', 'schoolId'])
+        && isOptionalShortString(request.resource.data, 'lastMessage', 2000);
+
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow read: if isMember() && uid() in chatId.split('_');
+
+        allow create: if isMember()
+          && uid() in chatId.split('_')
+          && exists(/databases/$(database)/documents/chats/$(chatId))
+          && request.resource.data.senderId == uid()
+          && request.resource.data.chatId == chatId
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 2000;
+
+        allow update, delete: if false;
+      }
+    }
+
+    // ─── transactions ───────────────────────────────────────────────────────
+    match /transactions/{txId} {
+      allow read: if isMember() && (
+        resource.data.sellerId == uid()
+        || resource.data.buyerId == uid()
+        || canModerate(resource.data)
+      );
+
+      // Solo el vendedor registra la venta; el comprador es de su escuela o 'anonymous'
+      allow create: if isMember()
+        && request.resource.data.sellerId == uid()
+        && request.resource.data.schoolId == mySchool()
+        && request.resource.data.buyerId != uid()
+        && (request.resource.data.buyerId == 'anonymous'
+            || isSchoolmate(request.resource.data.buyerId))
+        && request.resource.data.status == 'pending'
+        && request.resource.data.price is number
+        && request.resource.data.quantity is int
+        && request.resource.data.quantity >= 1;
+
+      allow update: if isMember()
+        && resource.data.status == 'pending'
+        && changed().hasOnly(['status', 'completedAt'])
+        && (
+          // Comprador confirma que recibió
+          (resource.data.buyerId == uid() && request.resource.data.status == 'completed')
+          // Vendedor cancela
+          || (resource.data.sellerId == uid() && request.resource.data.status == 'cancelled')
+          || canModerate(resource.data)
+        );
+
+      allow delete: if false;
+    }
+
+    // ─── reviews ────────────────────────────────────────────────────────────
+    match /reviews/{reviewId} {
+      allow read: if inMySchool(resource.data);
+
+      allow create: if isMember()
+        && request.resource.data.reviewerId == uid()
+        && request.resource.data.schoolId == mySchool()
+        && request.resource.data.sellerId != uid()
+        && isSchoolmate(request.resource.data.sellerId)
+        && request.resource.data.rating is int
+        && request.resource.data.rating >= 1
+        && request.resource.data.rating <= 5
+        && isOptionalShortString(request.resource.data, 'comment', 1000);
+
+      allow update: if false;
+      allow delete: if canModerate(resource.data);
+    }
+
+    // ─── reports ────────────────────────────────────────────────────────────
+    match /reports/{reportId} {
+      allow read: if canModerate(resource.data);
+
+      allow create: if isMember()
+        && request.resource.data.reporterId == uid()
+        && request.resource.data.schoolId == mySchool()
+        && request.resource.data.status == 'pending'
+        && request.resource.data.targetType in ['product', 'user']
+        && request.resource.data.reason in ['spam', 'inappropriate', 'fraud', 'other']
+        && isOptionalShortString(request.resource.data, 'details', 2000);
+
+      allow update: if canModerate(resource.data) && changed().hasOnly(['status', 'reviewedAt']);
+      allow delete: if canModerate(resource.data);
+    }
+
+    // ─── notifications ──────────────────────────────────────────────────────
+    // Las crea el cliente de quien origina el evento (mensaje, venta, etc.),
+    // así que cualquier miembro puede crear una para alguien de su escuela.
+    match /notifications/{notifId} {
+      allow read: if isMember() && resource.data.userId == uid();
+
+      allow create: if isMember()
+        && request.resource.data.userId is string
+        && (isSchoolmate(request.resource.data.userId) || isSuperAdmin())
+        && request.resource.data.isRead == false
+        && request.resource.data.type in ['message', 'sold', 'confirmed', 'report_resolved', 'general']
+        && isShortString(request.resource.data.title, 200)
+        && isShortString(request.resource.data.body, 500);
+
+      allow update: if isMember()
+        && resource.data.userId == uid()
+        && changed().hasOnly(['isRead']);
+
+      allow delete: if isMember() && resource.data.userId == uid();
+    }
+
+    // ─── Todo lo demás: denegado ────────────────────────────────────────────
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

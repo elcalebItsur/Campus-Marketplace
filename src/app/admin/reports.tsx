@@ -12,7 +12,7 @@ import { useRouter } from 'expo-router';
 import { useAuth } from '@/context/AuthContext';
 import { colors } from '@/theme/colors';
 import { typography } from '@/theme/typography';
-import { Role } from '@/types/role';
+import { isAdminRole } from '@/types/role';
 import { Report, ReportStatus, REPORT_REASON_LABELS } from '@/types/report';
 import { getReports, updateReportStatus, adminDeleteProduct } from '@/services/reportService';
 import { createNotification } from '@/services/notificationService';
@@ -41,13 +41,14 @@ export default function AdminReportsScreen() {
     const [acting, setActing] = useState<string | null>(null); // reportId being actioned
 
     const loadReports = useCallback(async () => {
+        if (!user?.schoolId) return;
         const status: ReportStatus | undefined = filter === 'pending' ? 'pending' : undefined;
-        const data = await getReports(status);
+        const data = await getReports(user.schoolId, status);
         setReports(data);
-    }, [filter]);
+    }, [filter, user?.schoolId]);
 
     useEffect(() => {
-        if (!user || user.role !== Role.ADMIN) { router.back(); return; }
+        if (!user || !isAdminRole(user.role)) { router.back(); return; }
         setLoading(true);
         loadReports().finally(() => setLoading(false));
     }, [user, filter]);
@@ -195,7 +196,7 @@ export default function AdminReportsScreen() {
         </View>
     );
 
-    if (!user || user.role !== Role.ADMIN) return null;
+    if (!user || !isAdminRole(user.role)) return null;
 
     return (
         <View style={styles.root}>
