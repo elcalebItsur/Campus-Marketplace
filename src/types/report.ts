@@ -10,6 +10,7 @@ export interface Report {
     targetType: ReportTargetType;
     targetId: string;
     targetTitle: string;
+    targetUserId?: string;  // ausente en reportes anteriores a la v2
     reason: ReportReason;
     details?: string;
     status: ReportStatus;

@@ -312,6 +312,7 @@ export default function ProductDetailScreen() {
             targetType: 'product',
             targetId: product.id,
             targetTitle: product.title,
+            targetUserId: product.sellerId,
             reason: reportReason,
         });
         setReportSubmitting(false);

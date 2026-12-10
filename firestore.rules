@@ -12,8 +12,12 @@ rules_version = '2';
 //  - Escuelas separadas: cada perfil tiene `schoolId` y solo ve productos,
 //    usuarios, reseñas y reportes de su escuela. Chats y transacciones se
 //    limitan a sus participantes, que siempre son de la misma escuela.
-//  - Roles de administración (nunca asignables desde el cliente; se ponen a
-//    mano en la consola de Firebase):
+//  - Personas externas (role EXTERNAL): entran con una invitación de un
+//    miembro y una identificación, quedan 'pending' hasta que un admin las
+//    aprueba con una vigencia (expiresAt). Pierden el acceso al vencer o al
+//    acumular EXTERNAL_MAX_REPORTS (3) reportes de personas distintas.
+//  - Roles de administración (nunca asignables desde el cliente; se asignan
+//    con scripts/schools.js set-role):
 //      SCHOOL_ADMIN  modera solo su escuela
 //      ADMIN         súper admin de la plataforma, modera cualquier escuela
 //  - Un usuario con `status` distinto de 'active' (p. ej. 'suspended') pierde
@@ -48,10 +52,24 @@ service cloud.firestore {
       return get(userPath(uid())).data;
     }
 
+    // Igual que EXTERNAL_MAX_REPORTS en src/constants/externals.ts
+    function externalMaxReports() {
+      return 3;
+    }
+
+    function hasAccess(p) {
+      return p.get('status', 'active') == 'active'
+        && (p.role != 'EXTERNAL' || (
+          p.get('expiresAt', null) is timestamp
+          && request.time < p.expiresAt
+          && p.get('reportCount', 0) < externalMaxReports()
+        ));
+    }
+
     function isMember() {
       return signedIn()
         && exists(userPath(uid()))
-        && profile().get('status', 'active') == 'active';
+        && hasAccess(profile());
     }
 
     function mySchool() {
@@ -126,23 +144,50 @@ service cloud.firestore {
     // Edición: el propio usuario, sin tocar id/email/role/status/schoolId.
     // `sellerRating` lo recalcula quien deja una reseña (ver reviewService).
     match /users/{userId} {
+      // Miembro con correo institucional: escuela y rol salen de /schoolDomains
+      function memberSignup() {
+        let d = request.resource.data;
+        return authEmail().matches('^[^@]+@[^@]+$')
+          && exists(domainPath())
+          && d.schoolId == get(domainPath()).data.schoolId
+          && d.role == get(domainPath()).data.role
+          && !('status' in d);
+      }
+
+      // Externo: invitación vigente y sin usar, que se marca como usada en el
+      // mismo batch, y su identificación en /verifications
+      function externalSignup() {
+        let d = request.resource.data;
+        let invPath = /databases/$(database)/documents/invitations/$(d.invitationCode);
+        return d.role == 'EXTERNAL'
+          && d.status == 'pending'
+          && d.invitationCode is string
+          && exists(invPath)
+          && get(invPath).data.usedBy == null
+          && request.time < get(invPath).data.expiresAt
+          && d.schoolId == get(invPath).data.schoolId
+          && d.invitedBy == get(invPath).data.invitedBy
+          && getAfter(invPath).data.usedBy == userId
+          && existsAfter(/databases/$(database)/documents/verifications/$(userId))
+          && isShortString(d.phoneNumber, 20);
+      }
+
       allow read: if (signedIn() && uid() == userId) || inMySchool(resource.data);
 
       allow create: if signedIn()
         && uid() == userId
-        && authEmail().matches('^[^@]+@[^@]+$')
-        && exists(domainPath())
         && request.resource.data.id == userId
         && request.resource.data.email.lower() == authEmail()
-        && request.resource.data.schoolId == get(domainPath()).data.schoolId
-        && request.resource.data.role == get(domainPath()).data.role
-        && !('status' in request.resource.data)
-        && isShortString(request.resource.data.displayName, 100);
+        && isShortString(request.resource.data.displayName, 100)
+        && !request.resource.data.keys().hasAny(['expiresAt', 'reportCount', 'approvedBy', 'approvedAt', 'sellerRating'])
+        && (memberSignup() || externalSignup());
 
       allow update: if isMember() && (
         // El propio usuario edita su perfil
         (uid() == userId
-          && unchanged(['id', 'email', 'role', 'status', 'schoolId', 'createdAt', 'sellerRating'])
+          && unchanged(['id', 'email', 'role', 'status', 'schoolId', 'createdAt', 'sellerRating',
+                        'expiresAt', 'reportCount', 'invitedBy', 'invitedByName', 'invitationCode',
+                        'approvedBy', 'approvedAt'])
           && isOptionalShortString(request.resource.data, 'bio', 500)
           && isOptionalShortString(request.resource.data, 'major', 100)
           && isOptionalShortString(request.resource.data, 'phoneNumber', 20))
@@ -153,14 +198,95 @@ service cloud.firestore {
           && request.resource.data.sellerRating is number
           && request.resource.data.sellerRating >= 1
           && request.resource.data.sellerRating <= 5)
-        // Admin: puede cambiar el estado (suspender / reactivar)
+        // Otro miembro: +1 reporte, solo la primera vez que esa persona lo reporta
+        // (la marca en reportMarkers se crea en el mismo batch)
+        || (uid() != userId
+          && resource.data.schoolId == mySchool()
+          && changed().hasOnly(['reportCount'])
+          && request.resource.data.reportCount == resource.data.get('reportCount', 0) + 1
+          && !exists(/databases/$(database)/documents/users/$(userId)/reportMarkers/$(uid()))
+          && existsAfter(/databases/$(database)/documents/users/$(userId)/reportMarkers/$(uid())))
+        // Admin: suspender / reactivar; con externos además aprobar, rechazar,
+        // renovar vigencia y restablecer reportes
         || (uid() != userId
           && canModerate(resource.data)
-          && changed().hasOnly(['status'])
-          && request.resource.data.status in ['active', 'suspended'])
+          && changed().hasOnly(['status', 'expiresAt', 'approvedBy', 'approvedAt', 'reportCount'])
+          && request.resource.data.get('status', 'active') in ['active', 'suspended', 'rejected']
+          && (resource.data.role == 'EXTERNAL' || unchanged(['expiresAt', 'approvedBy', 'approvedAt']))
+          && (!changed().hasAny(['reportCount']) || request.resource.data.reportCount == 0)
+          && (!changed().hasAny(['approvedBy']) || request.resource.data.approvedBy == uid())
+          && (!changed().hasAny(['expiresAt'])
+              || (request.resource.data.expiresAt is timestamp
+                  && request.resource.data.expiresAt <= request.time + duration.value(366, 'd'))))
       );
 
       allow delete: if false;
+
+      // Una marca por persona que reporta: evita que una sola persona sume varios reportes
+      match /reportMarkers/{reporterId} {
+        allow get: if isMember() && reporterId == uid();
+        allow create: if isMember()
+          && reporterId == uid()
+          && userId != uid()
+          && isSchoolmate(userId)
+          && request.resource.data.reporterId == uid();
+        allow list, update, delete: if false;
+      }
+    }
+
+    // ─── invitations ────────────────────────────────────────────────────────
+    // Código de un solo uso para invitar a una persona externa. El id es el código.
+    match /invitations/{code} {
+      // Cualquiera con sesión puede leer una invitación conociendo el código
+      // (el externo aún no tiene perfil al registrarse)
+      allow get: if signedIn();
+      allow list: if isMember() && resource.data.invitedBy == uid();
+
+      allow create: if isMember()
+        && profile().role != 'EXTERNAL'
+        && code.size() == 10
+        && request.resource.data.code == code
+        && request.resource.data.invitedBy == uid()
+        && request.resource.data.schoolId == mySchool()
+        && request.resource.data.usedBy == null
+        && isShortString(request.resource.data.invitedByName, 100)
+        && request.resource.data.expiresAt is timestamp
+        // Igual que INVITATION_VALID_DAYS en src/constants/externals.ts
+        && request.resource.data.expiresAt <= request.time + duration.value(7, 'd');
+
+      // Lo usa el externo al registrarse, junto con la creación de su perfil
+      allow update: if signedIn()
+        && resource.data.usedBy == null
+        && request.time < resource.data.expiresAt
+        && changed().hasOnly(['usedBy', 'usedByName', 'usedAt'])
+        && request.resource.data.usedBy == uid()
+        && !exists(userPath(uid()))
+        && getAfter(userPath(uid())).data.role == 'EXTERNAL'
+        && getAfter(userPath(uid())).data.invitationCode == code;
+
+      // Quien invita puede cancelarla mientras no se use
+      allow delete: if isMember()
+        && resource.data.invitedBy == uid()
+        && resource.data.usedBy == null;
+    }
+
+    // ─── verifications ──────────────────────────────────────────────────────
+    // Identificación de un externo pendiente. Solo la ven el propio externo y
+    // los admins de su escuela; se borra al aprobar o rechazar.
+    match /verifications/{userId} {
+      allow get: if (signedIn() && uid() == userId) || canModerate(resource.data);
+
+      allow create: if signedIn()
+        && uid() == userId
+        && !exists(userPath(userId))
+        && getAfter(userPath(userId)).data.role == 'EXTERNAL'
+        && request.resource.data.userId == userId
+        && request.resource.data.schoolId == getAfter(userPath(userId)).data.schoolId
+        && request.resource.data.idImage is string
+        && request.resource.data.idImage.size() < 1000000;
+
+      allow delete: if canModerate(resource.data);
+      allow list, update: if false;
     }
 
     // ─── products ───────────────────────────────────────────────────────────

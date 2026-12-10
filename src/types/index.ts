@@ -7,3 +7,4 @@ export * from './transaction';
 export * from './notification';
 export * from './report';
 export * from './school';
+export * from './invitation';

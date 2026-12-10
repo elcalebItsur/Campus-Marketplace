@@ -5,8 +5,10 @@
  */
 import {
     collection,
-    addDoc,
+    getDoc,
     getDocs,
+    increment,
+    writeBatch,
     query,
     where,
     updateDoc,
@@ -35,11 +37,18 @@ export interface CreateReportParams {
     targetType: ReportTargetType;
     targetId: string;
     targetTitle: string;
+    /** Usuario responsable (el vendedor si se reporta un producto). Suma a su reportCount. */
+    targetUserId: string;
     reason: ReportReason;
     details?: string;
 }
 
-/** Any user can submit a report */
+/**
+ * Any user can submit a report.
+ * The first report from each reporter against a user also bumps that user's
+ * `reportCount` (tracked with a marker doc so it counts people, not reports);
+ * externals are blocked automatically at EXTERNAL_MAX_REPORTS.
+ */
 export async function createReport(params: CreateReportParams): Promise<{ success: boolean; error?: string }> {
     try {
         // Validación de longitud
@@ -54,12 +63,23 @@ export async function createReport(params: CreateReportParams): Promise<{ succes
             targetType: params.targetType,
             targetId: params.targetId,
             targetTitle: params.targetTitle,
+            targetUserId: params.targetUserId,
             reason: params.reason,
             status: 'pending' as ReportStatus,
             createdAt: serverTimestamp(),
         };
         if (params.details) raw.details = params.details;
-        await addDoc(collection(db, COL), raw);
+
+        const batch = writeBatch(db);
+        batch.set(doc(collection(db, COL)), raw);
+
+        const markerRef = doc(db, 'users', params.targetUserId, 'reportMarkers', params.reporterId);
+        if (params.targetUserId !== params.reporterId && !(await getDoc(markerRef)).exists()) {
+            batch.set(markerRef, { reporterId: params.reporterId, createdAt: serverTimestamp() });
+            batch.update(doc(db, 'users', params.targetUserId), { reportCount: increment(1) });
+        }
+
+        await batch.commit();
         return { success: true };
     } catch (err) {
         logger.error('createReport error');

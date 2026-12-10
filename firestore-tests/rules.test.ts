@@ -27,6 +27,8 @@ import {
     updateDoc,
     deleteDoc,
     where,
+    writeBatch,
+    Timestamp,
 } from 'firebase/firestore';
 
 let env: RulesTestEnvironment;
@@ -41,6 +43,10 @@ const SCHOOL_ADMIN = 'sadmin'; // admin de ITSUR
 const OTHER_ADMIN = 'oadmin'; // admin de OTRA
 const CARLOS = 'carlos'; // alumno de OTRA
 const MALLORY = 'mallory'; // cuenta de Auth con correo no institucional, sin perfil
+const EVA = 'eva'; // externa que se registra con invitación
+const EXT_OK = 'extok'; // externo aprobado y vigente
+const EXT_OLD = 'extold'; // externo vencido
+const EXT_REP = 'extrep'; // externo con 3 reportes
 const SUSPENDED = 'suspended1';
 
 const EMAILS: Record<string, string> = {
@@ -52,7 +58,14 @@ const EMAILS: Record<string, string> = {
     [CARLOS]: 'carlos@alumnos.otra.edu.mx',
     [MALLORY]: 'mallory@gmail.com',
     [SUSPENDED]: 'sus@alumnos.itsur.edu.mx',
+    [EVA]: 'eva@gmail.com',
+    [EXT_OK]: 'extok@gmail.com',
+    [EXT_OLD]: 'extold@gmail.com',
+    [EXT_REP]: 'extrep@gmail.com',
 };
+
+const DAY = 86_400_000;
+const inDays = (d: number) => Timestamp.fromMillis(Date.now() + d * DAY);
 
 const CHAT_ID = [ALICE, BOB].sort().join('_');
 
@@ -118,6 +131,16 @@ beforeEach(async () => {
         await setDoc(doc(fs, 'users', OTHER_ADMIN), profile(OTHER_ADMIN, 'SCHOOL_ADMIN', { schoolId: OTRA }));
         await setDoc(doc(fs, 'users', CARLOS), profile(CARLOS, 'STUDENT', { schoolId: OTRA }));
         await setDoc(doc(fs, 'products', 'pOtra'), productData(CARLOS, { schoolId: OTRA }));
+        const ext = (extra: Record<string, unknown>) => profile('x', 'EXTERNAL', { status: 'active', invitedBy: ALICE, ...extra });
+        await setDoc(doc(fs, 'users', EXT_OK), { ...ext({ expiresAt: inDays(30) }), id: EXT_OK, email: EMAILS[EXT_OK] });
+        await setDoc(doc(fs, 'users', EXT_OLD), { ...ext({ expiresAt: inDays(-1) }), id: EXT_OLD, email: EMAILS[EXT_OLD] });
+        await setDoc(doc(fs, 'users', EXT_REP), { ...ext({ expiresAt: inDays(30), reportCount: 3 }), id: EXT_REP, email: EMAILS[EXT_REP] });
+        await setDoc(doc(fs, 'invitations', 'ABCDEFGHJK'), {
+            code: 'ABCDEFGHJK', schoolId: ITSUR, invitedBy: ALICE, invitedByName: 'alice', usedBy: null, expiresAt: inDays(5),
+        });
+        await setDoc(doc(fs, 'invitations', 'VENCIDA234'), {
+            code: 'VENCIDA234', schoolId: ITSUR, invitedBy: ALICE, invitedByName: 'alice', usedBy: null, expiresAt: inDays(-1),
+        });
         await setDoc(doc(fs, 'users', BOB), profile(BOB, 'TEACHER'));
         await setDoc(doc(fs, 'users', ADMIN), profile(ADMIN, 'ADMIN'));
         await setDoc(doc(fs, 'users', SUSPENDED), profile(SUSPENDED, 'STUDENT', { status: 'suspended' }));
@@ -535,5 +558,181 @@ describe('escuelas separadas', () => {
     test('súper admin modera cualquier escuela', async () => {
         await assertSucceeds(getDocs(query(collection(db(ADMIN), 'reports'), where('schoolId', '==', OTRA))));
         await assertSucceeds(updateDoc(doc(db(ADMIN), 'products', 'pOtra'), { status: 'deleted' }));
+    });
+});
+
+// ─── personas externas ────────────────────────────────────────────────────────
+
+function externalSignupBatch(code: string, extra: Record<string, unknown> = {}) {
+    const fs = db(EVA);
+    const batch = writeBatch(fs);
+    batch.set(doc(fs, 'users', EVA), {
+        id: EVA, displayName: 'Eva', email: EMAILS[EVA], phoneNumber: '4451234567',
+        role: 'EXTERNAL', status: 'pending', schoolId: ITSUR, invitedBy: ALICE, invitedByName: 'alice',
+        invitationCode: code, createdAt: new Date().toISOString(), ...extra,
+    });
+    batch.update(doc(fs, 'invitations', code), { usedBy: EVA, usedByName: 'Eva', usedAt: serverTimestamp() });
+    batch.set(doc(fs, 'verifications', EVA), { userId: EVA, schoolId: ITSUR, idImage: 'data:image/jpeg;base64,AAAA', submittedAt: 'x' });
+    return batch;
+}
+
+describe('invitaciones', () => {
+    const inv = (extra: Record<string, unknown> = {}) => ({
+        code: 'NUEVACODE2', schoolId: ITSUR, invitedBy: ALICE, invitedByName: 'alice', usedBy: null, expiresAt: inDays(6), ...extra,
+    });
+
+    test('un miembro crea una invitación de su escuela', async () => {
+        await assertSucceeds(setDoc(doc(db(ALICE), 'invitations', 'NUEVACODE2'), inv()));
+    });
+
+    test('no se crea con más de 7 días, para otra escuela o a nombre de otro', async () => {
+        await assertFails(setDoc(doc(db(ALICE), 'invitations', 'NUEVACODE2'), inv({ expiresAt: inDays(30) })));
+        await assertFails(setDoc(doc(db(ALICE), 'invitations', 'NUEVACODE2'), inv({ schoolId: OTRA })));
+        await assertFails(setDoc(doc(db(ALICE), 'invitations', 'NUEVACODE2'), inv({ invitedBy: BOB })));
+    });
+
+    test('un externo no puede invitar', async () => {
+        await assertFails(setDoc(doc(db(EXT_OK), 'invitations', 'NUEVACODE2'), inv({ invitedBy: EXT_OK })));
+    });
+
+    test('quien invita lista y cancela las suyas; otros no', async () => {
+        await assertSucceeds(getDocs(query(collection(db(ALICE), 'invitations'), where('invitedBy', '==', ALICE))));
+        await assertFails(getDocs(query(collection(db(BOB), 'invitations'), where('invitedBy', '==', ALICE))));
+        await assertFails(deleteDoc(doc(db(BOB), 'invitations', 'ABCDEFGHJK')));
+        await assertSucceeds(deleteDoc(doc(db(ALICE), 'invitations', 'ABCDEFGHJK')));
+    });
+});
+
+describe('registro de externos', () => {
+    test('registro con invitación válida queda pendiente', async () => {
+        await assertSucceeds(externalSignupBatch('ABCDEFGHJK').commit());
+        await assertSucceeds(getDoc(doc(db(EVA), 'users', EVA)));
+        await assertSucceeds(getDoc(doc(db(EVA), 'verifications', EVA)));
+    });
+
+    test('pendiente no puede usar el marketplace', async () => {
+        await externalSignupBatch('ABCDEFGHJK').commit();
+        await assertFails(getDoc(doc(db(EVA), 'products', 'p1')));
+    });
+
+    test('no se registra con invitación vencida o ya usada', async () => {
+        await assertFails(externalSignupBatch('VENCIDA234').commit());
+        await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), 'invitations', 'ABCDEFGHJK'), { usedBy: 'otro' }));
+        await assertFails(externalSignupBatch('ABCDEFGHJK').commit());
+    });
+
+    test('no se puede auto-aprobar ni elegir otra escuela', async () => {
+        await assertFails(externalSignupBatch('ABCDEFGHJK', { status: 'active' }).commit());
+        await assertFails(externalSignupBatch('ABCDEFGHJK', { expiresAt: inDays(365) }).commit());
+        await assertFails(externalSignupBatch('ABCDEFGHJK', { schoolId: OTRA }).commit());
+    });
+
+    test('sin identificación no hay registro', async () => {
+        const fs = db(EVA);
+        const batch = writeBatch(fs);
+        batch.set(doc(fs, 'users', EVA), {
+            id: EVA, displayName: 'Eva', email: EMAILS[EVA], phoneNumber: '1', role: 'EXTERNAL', status: 'pending',
+            schoolId: ITSUR, invitedBy: ALICE, invitationCode: 'ABCDEFGHJK',
+        });
+        batch.update(doc(fs, 'invitations', 'ABCDEFGHJK'), { usedBy: EVA });
+        await assertFails(batch.commit());
+    });
+
+    test('otros miembros no ven la identificación; el admin de la escuela sí', async () => {
+        await externalSignupBatch('ABCDEFGHJK').commit();
+        await assertFails(getDoc(doc(db(BOB), 'verifications', EVA)));
+        await assertFails(getDoc(doc(db(OTHER_ADMIN), 'verifications', EVA)));
+        await assertSucceeds(getDoc(doc(db(SCHOOL_ADMIN), 'verifications', EVA)));
+    });
+});
+
+describe('moderación de externos', () => {
+    beforeEach(async () => {
+        await externalSignupBatch('ABCDEFGHJK').commit();
+    });
+
+    test('admin aprueba con vigencia y borra la identificación', async () => {
+        const fs = db(SCHOOL_ADMIN);
+        const batch = writeBatch(fs);
+        batch.update(doc(fs, 'users', EVA), { status: 'active', expiresAt: inDays(180), approvedBy: SCHOOL_ADMIN, approvedAt: serverTimestamp() });
+        batch.delete(doc(fs, 'verifications', EVA));
+        await assertSucceeds(batch.commit());
+        await assertSucceeds(getDoc(doc(db(EVA), 'products', 'p1')));
+    });
+
+    test('admin lista las solicitudes pendientes de su escuela', async () => {
+        await assertSucceeds(getDocs(query(
+            collection(db(SCHOOL_ADMIN), 'users'),
+            where('schoolId', '==', ITSUR), where('role', '==', 'EXTERNAL'),
+        )));
+    });
+
+    test('vigencia máxima de un año; admin de otra escuela no aprueba', async () => {
+        await assertFails(updateDoc(doc(db(SCHOOL_ADMIN), 'users', EVA), { status: 'active', expiresAt: inDays(800) }));
+        await assertFails(updateDoc(doc(db(OTHER_ADMIN), 'users', EVA), { status: 'active', expiresAt: inDays(30) }));
+        await assertFails(updateDoc(doc(db(BOB), 'users', EVA), { status: 'active', expiresAt: inDays(30) }));
+    });
+
+    test('admin rechaza', async () => {
+        await assertSucceeds(updateDoc(doc(db(SCHOOL_ADMIN), 'users', EVA), { status: 'rejected' }));
+    });
+
+    test('admin no puede dar vigencia a un miembro normal', async () => {
+        await assertFails(updateDoc(doc(db(SCHOOL_ADMIN), 'users', ALICE), { expiresAt: inDays(30) }));
+    });
+});
+
+describe('vigencia y reportes de externos', () => {
+    test('externo vigente usa el marketplace; vencido o reportado no', async () => {
+        await assertSucceeds(getDoc(doc(db(EXT_OK), 'products', 'p1')));
+        await assertFails(getDoc(doc(db(EXT_OLD), 'products', 'p1')));
+        await assertFails(getDoc(doc(db(EXT_REP), 'products', 'p1')));
+    });
+
+    test('el externo no puede alargar su vigencia ni borrar sus reportes', async () => {
+        await assertFails(updateDoc(doc(db(EXT_OK), 'users', EXT_OK), { expiresAt: inDays(999) }));
+        await assertFails(updateDoc(doc(db(EXT_OK), 'users', EXT_OK), { reportCount: 0 }));
+    });
+
+    test('admin renueva a un vencido y restablece reportes', async () => {
+        await assertSucceeds(updateDoc(doc(db(SCHOOL_ADMIN), 'users', EXT_OLD), { status: 'active', expiresAt: inDays(90) }));
+        await assertSucceeds(updateDoc(doc(db(SCHOOL_ADMIN), 'users', EXT_REP), { reportCount: 0 }));
+        await assertSucceeds(getDoc(doc(db(EXT_OLD), 'products', 'p1')));
+        await assertSucceeds(getDoc(doc(db(EXT_REP), 'products', 'p1')));
+    });
+
+    function reportBatch(reporter: string, target: string) {
+        const fs = db(reporter);
+        const batch = writeBatch(fs);
+        batch.set(doc(collection(fs, 'reports')), {
+            reporterId: reporter, schoolId: ITSUR, targetType: 'product', targetId: 'p1', targetUserId: target,
+            reason: 'fraud', status: 'pending',
+        });
+        batch.set(doc(fs, 'users', target, 'reportMarkers', reporter), { reporterId: reporter });
+        batch.update(doc(fs, 'users', target), { reportCount: increment(1) });
+        return batch;
+    }
+
+    test('cada persona suma un reporte una sola vez', async () => {
+        await assertSucceeds(reportBatch(ALICE, EXT_OK).commit());
+        await assertFails(reportBatch(ALICE, EXT_OK).commit());
+        await assertSucceeds(reportBatch(BOB, EXT_OK).commit());
+    });
+
+    test('no se suman reportes sin la marca ni de más de uno', async () => {
+        await assertFails(updateDoc(doc(db(ALICE), 'users', EXT_OK), { reportCount: increment(1) }));
+        const fs = db(ALICE);
+        const batch = writeBatch(fs);
+        batch.set(doc(fs, 'users', EXT_OK, 'reportMarkers', ALICE), { reporterId: ALICE });
+        batch.update(doc(fs, 'users', EXT_OK), { reportCount: increment(5) });
+        await assertFails(batch.commit());
+    });
+
+    test('al tercer reporte el externo queda bloqueado', async () => {
+        await reportBatch(ALICE, EXT_OK).commit();
+        await reportBatch(BOB, EXT_OK).commit();
+        await assertSucceeds(getDoc(doc(db(EXT_OK), 'products', 'p1')));
+        await reportBatch(SCHOOL_ADMIN, EXT_OK).commit();
+        await assertFails(getDoc(doc(db(EXT_OK), 'products', 'p1')));
     });
 });

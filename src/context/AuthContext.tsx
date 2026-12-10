@@ -1,7 +1,8 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
 import { User } from '@/types/user';
 import { School } from '@/types/school';
 import { getSchool } from '@/services/schoolService';
+import { AccessState, getAccessState } from '@/utils/access';
 import {
     loginUser,
     loginWithGoogleWeb,
@@ -15,6 +16,8 @@ interface AuthContextType {
     user: User | null;
     /** Escuela del usuario actual (nombre para mostrar en la UI). */
     school: School | null;
+    /** 'active' = puede usar el marketplace; cualquier otro valor → /account-status. null sin sesión. */
+    access: AccessState | null;
     isLoading: boolean;
     login: (email: string, password: string) => Promise<{ error?: string }>;
     loginWithGoogleWeb: () => Promise<{ error?: string }>;
@@ -26,6 +29,7 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType>({
     user: null,
     school: null,
+    access: null,
     isLoading: false,
     login: async () => ({}),
     loginWithGoogleWeb: async () => ({}),
@@ -50,6 +54,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         });
         return unsubscribe;
     }, []);
+
+    const access = useMemo(() => (user ? getAccessState(user) : null), [user]);
 
     const schoolId = user?.schoolId;
     useEffect(() => {
@@ -123,6 +129,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         <AuthContext.Provider value={{
             user,
             school,
+            access,
             isLoading,
             login,
             loginWithGoogleWeb: handleGoogleWeb,
