@@ -12,6 +12,7 @@ import { doc, setDoc, getDoc, onSnapshot } from 'firebase/firestore';
 import { auth, db } from '../config/firebase';
 import { INVALID_SCHOOL_EMAIL_MESSAGE, isValidEmailFormat } from '../utils/validators';
 import { lookupSchoolForEmail } from './schoolService';
+import { mapUserDoc } from './userMapper';
 import { User } from '../types/user';
 import { isAdminRole } from '../types/role';
 import { logger } from '../utils/logger';
@@ -46,11 +47,9 @@ async function ensureProfile(firebaseUser: FirebaseUser): Promise<{ user?: User;
   const snap = await getDoc(userDocRef);
 
   if (snap.exists()) {
-    const existing = snap.data() as User;
-    if (existing.status === 'suspended') {
-      await auth.signOut();
-      return { error: 'Tu cuenta está suspendida. Contacta al administrador de tu escuela.' };
-    }
+    // Cuentas pendientes, vencidas o suspendidas sí inician sesión:
+    // la app les muestra /account-status en lugar del marketplace.
+    const existing = mapUserDoc(snap.id, snap.data());
     // Sincroniza la foto de Google si el perfil no tiene
     if (!existing.photoURL && firebaseUser.photoURL) {
       await setDoc(userDocRef, { photoURL: firebaseUser.photoURL }, { merge: true });
@@ -60,7 +59,10 @@ async function ensureProfile(firebaseUser: FirebaseUser): Promise<{ user?: User;
   }
 
   const result = await createProfile(firebaseUser, firebaseUser.displayName || 'Usuario Marketplace');
-  if (result.error) await auth.signOut();
+  if (result.error) {
+    await auth.signOut();
+    return { error: `${result.error} Si no eres de la escuela, regístrate con un código de invitación.` };
+  }
   return result;
 }
 
@@ -175,8 +177,9 @@ export async function logoutUser() {
 
 /**
  * Escucha la sesión y el perfil en tiempo real.
- * Mientras el perfil no exista (justo después de registrarse) o si está
- * suspendido, se reporta `null`: sin perfil activo las reglas no permiten nada.
+ * Mientras el perfil no exista (justo después de registrarse) se reporta `null`.
+ * Un perfil pendiente, vencido o suspendido sí se reporta: AuthContext calcula
+ * `access` y el layout lo manda a /account-status.
  */
 export function subscribeToAuthChanges(callback: (user: User | null) => void): () => void {
   let unsubDoc: (() => void) | null = null;
@@ -197,13 +200,7 @@ export function subscribeToAuthChanges(callback: (user: User | null) => void): (
         callback(null);
         return;
       }
-      const userData = snap.data() as User;
-      if (userData.status === 'suspended') {
-        auth.signOut();
-        callback(null);
-        return;
-      }
-      callback(userData);
+      callback(mapUserDoc(snap.id, snap.data()));
     }, (err) => {
       logger.error('Error subscribing to user doc:', err);
       callback(null);

@@ -9,7 +9,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import Head from 'expo-router/head';
 
 function RootLayoutNav() {
-    const { user, isLoading } = useAuth();
+    const { user, access, isLoading } = useAuth();
     const segments = useSegments();
     const router = useRouter();
 
@@ -17,15 +17,18 @@ function RootLayoutNav() {
         if (isLoading) return;
 
         const inAuthGroup = segments[0] === '(auth)' || (segments[0] === 'auth'); // Handle both cases just in case
+        const onStatusScreen = segments[0] === 'account-status';
 
-        if (!user && !inAuthGroup) {
-            // If user is not logged in and not in auth group, redirect to login
-            router.replace('/auth/login');
-        } else if (user && inAuthGroup) {
-            // If user is logged in and in auth group, redirect to tabs
+        if (!user) {
+            // Not logged in → login
+            if (!inAuthGroup) router.replace('/auth/login');
+        } else if (access !== 'active') {
+            // Pending / rejected / suspended / expired → explain why instead of failing on every request
+            if (!onStatusScreen) router.replace('/account-status');
+        } else if (inAuthGroup || onStatusScreen) {
             router.replace('/(tabs)');
         }
-    }, [user, segments, isLoading]);
+    }, [user, access, segments, isLoading]);
 
     if (isLoading) {
         return (
@@ -135,6 +138,34 @@ function RootLayoutNav() {
                     name="admin/reports"
                     options={{
                         title: 'Gestionar Reportes',
+                        headerStyle: { backgroundColor: colors.warning },
+                        headerTintColor: '#fff',
+                        headerTitleStyle: { fontWeight: '700' },
+                    }}
+                />
+                <Stack.Screen name="account-status" options={{ headerShown: false }} />
+                <Stack.Screen
+                    name="auth/register-external"
+                    options={{
+                        title: 'Registro con invitación',
+                        headerStyle: { backgroundColor: colors.primary },
+                        headerTintColor: colors.textOnDark,
+                        headerTitleStyle: { fontWeight: '700' },
+                    }}
+                />
+                <Stack.Screen
+                    name="invitations"
+                    options={{
+                        title: 'Invitar externos',
+                        headerStyle: { backgroundColor: colors.primary },
+                        headerTintColor: colors.textOnDark,
+                        headerTitleStyle: { fontWeight: '700' },
+                    }}
+                />
+                <Stack.Screen
+                    name="admin/externals"
+                    options={{
+                        title: 'Personas externas',
                         headerStyle: { backgroundColor: colors.warning },
                         headerTintColor: '#fff',
                         headerTitleStyle: { fontWeight: '700' },

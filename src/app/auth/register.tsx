@@ -73,6 +73,14 @@ export default function Register() {
                     />
 
                     <View style={styles.linkRow}>
+                        <Link href="/auth/register-external" asChild>
+                            <TouchableOpacity>
+                                <Text style={styles.linkAction}>¿No tienes correo institucional? Usa una invitación</Text>
+                            </TouchableOpacity>
+                        </Link>
+                    </View>
+
+                    <View style={styles.linkRow}>
                         <Text style={styles.linkText}>¿Ya tienes cuenta? </Text>
                         <Link href="/auth/login" asChild>
                             <TouchableOpacity>

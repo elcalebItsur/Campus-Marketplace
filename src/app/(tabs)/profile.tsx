@@ -7,7 +7,8 @@ import { useAuth } from '@/context/AuthContext';
 import { colors } from '@/theme/colors';
 import { typography } from '@/theme/typography';
 import { getSafeTopInset, getSafeBottomInset } from '@/utils/pwa';
-import { Role, isAdminRole } from '@/types/role';
+import { Role, isAdminRole, canInvite } from '@/types/role';
+import { daysUntil } from '@/utils/access';
 import { getMyProducts } from '@/services/productService';
 import { getSellerReviews } from '@/services/reviewService';
 import { subscribeToNotifications } from '@/services/notificationService';
@@ -40,6 +41,7 @@ function MenuItem({ icon, label, onPress, tint = colors.primary, badge }: MenuIt
 const ROLE_CONFIG: Record<string, { label: string; color: string }> = {
     [Role.STUDENT]: { label: 'Estudiante', color: '#3182CE' },
     [Role.TEACHER]: { label: 'Docente', color: '#6B46C1' },
+    [Role.EXTERNAL]: { label: 'Externo', color: '#2C7A7B' },
     [Role.SCHOOL_ADMIN]: { label: 'Admin. de escuela', color: '#C05621' },
     [Role.ADMIN]: { label: 'Administrador', color: '#C05621' },
 };
@@ -152,6 +154,9 @@ export default function ProfileScreen() {
                 </View>
                 <Text style={styles.name}>{user.displayName}</Text>
                 <Text style={styles.email}>{user.email}</Text>
+                {user.role === Role.EXTERNAL && user.expiresAt && (
+                    <Text style={styles.email}>Cuenta externa · vigente {daysUntil(user.expiresAt)} días más</Text>
+                )}
                 
                 {user.major && (
                     <View style={styles.majorBadge}>
@@ -207,6 +212,13 @@ export default function ProfileScreen() {
                     label="Mis Transacciones"
                     onPress={() => router.push('/transactions/history')}
                 />
+                {canInvite(user.role) && (
+                    <MenuItem
+                        icon="person-add-outline"
+                        label="Invitar a un externo"
+                        onPress={() => router.push('/invitations')}
+                    />
+                )}
                 {isAdminRole(user.role) && (
                     <MenuItem
                         icon="shield-checkmark-outline"

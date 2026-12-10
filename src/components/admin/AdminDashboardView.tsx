@@ -133,6 +133,20 @@ export function AdminDashboardView() {
                     </TouchableOpacity>
 
                     <TouchableOpacity
+                        style={styles.actionBtn}
+                        onPress={() => router.push('/admin/externals')}
+                        activeOpacity={0.8}
+                    >
+                        <Ionicons name="people" size={20} color="#fff" />
+                        <Text style={styles.actionBtnText}>Personas externas</Text>
+                        {(stats?.pendingExternals ?? 0) > 0 && (
+                            <View style={styles.actionBadge}>
+                                <Text style={styles.actionBadgeText}>{stats!.pendingExternals}</Text>
+                            </View>
+                        )}
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
                         style={[styles.actionBtn, { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }]}
                         onPress={() => router.push('/(tabs)')} // Force push to home but stay in dashboard
                         activeOpacity={0.8}

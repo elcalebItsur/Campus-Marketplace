@@ -18,6 +18,7 @@ export interface AdminStats {
     pendingReports: number;
     totalTransactions: number;
     completedTransactions: number;
+    pendingExternals: number;
 }
 
 /**
@@ -33,12 +34,14 @@ export async function getAdminStats(schoolId: string): Promise<AdminStats> {
             pendingReportsSnap,
             totalTxSnap,
             completedTxSnap,
+            pendingExternalsSnap,
         ] = await Promise.all([
             getCountFromServer(query(collection(db, 'users'), bySchool)),
             getCountFromServer(query(collection(db, 'products'), bySchool, where('status', '==', 'active'))),
             getCountFromServer(query(collection(db, 'reports'), bySchool, where('status', '==', 'pending'))),
             getCountFromServer(query(collection(db, 'transactions'), bySchool)),
             getCountFromServer(query(collection(db, 'transactions'), bySchool, where('status', '==', 'completed'))),
+            getCountFromServer(query(collection(db, 'users'), bySchool, where('role', '==', 'EXTERNAL'), where('status', '==', 'pending'))),
         ]);
 
         return {
@@ -47,6 +50,7 @@ export async function getAdminStats(schoolId: string): Promise<AdminStats> {
             pendingReports: pendingReportsSnap.data().count,
             totalTransactions: totalTxSnap.data().count,
             completedTransactions: completedTxSnap.data().count,
+            pendingExternals: pendingExternalsSnap.data().count,
         };
     } catch (err) {
         logger.error('getAdminStats error:', err);
@@ -56,6 +60,7 @@ export async function getAdminStats(schoolId: string): Promise<AdminStats> {
             pendingReports: 0,
             totalTransactions: 0,
             completedTransactions: 0,
+            pendingExternals: 0,
         };
     }
 }

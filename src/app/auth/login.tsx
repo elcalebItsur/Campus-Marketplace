@@ -243,6 +243,14 @@ export default function Login() {
                     )}
 
                     <View style={styles.linkRow}>
+                        <Link href="/auth/register-external" asChild>
+                            <TouchableOpacity>
+                                <Text style={styles.linkAction}>¿No tienes correo institucional? Regístrate con invitación</Text>
+                            </TouchableOpacity>
+                        </Link>
+                    </View>
+
+                    <View style={styles.linkRow}>
                         <Link href="/auth/admin-login" asChild>
                             <TouchableOpacity>
                                 <Text style={styles.linkAction}>Soy admin</Text>
@@ -255,7 +263,7 @@ export default function Login() {
                 <View style={styles.footerRow}>
                     <Ionicons name="shield-checkmark-outline" size={13} color={colors.textMuted} />
                     <Text style={styles.footerNote}>
-                        Solo para escuelas registradas · usa tu correo institucional
+                        Solo para escuelas registradas y personas invitadas
                     </Text>
                 </View>
             </ScrollView>
