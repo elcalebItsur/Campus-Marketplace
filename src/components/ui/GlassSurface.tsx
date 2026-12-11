@@ -6,6 +6,8 @@ import { glass } from '@/theme/colors';
 interface GlassSurfaceProps extends ViewProps {
     /** light: cristal claro sobre contenido claro. dark: sobre fondos azules. */
     variant?: 'light' | 'dark';
+    /** Casi opaco también en web: para hojas y diálogos sobre un fondo oscurecido, donde el cristal translúcido se vería gris. */
+    opaque?: boolean;
     style?: StyleProp<ViewStyle>;
     children?: React.ReactNode;
 }
@@ -19,13 +21,13 @@ interface GlassSurfaceProps extends ViewProps {
  * - iOS: BlurView nativo.
  * - Android: fondo casi opaco; el blur nativo es costoso y poco fiable.
  */
-export function GlassSurface({ variant = 'light', style, children, ...rest }: GlassSurfaceProps) {
+export function GlassSurface({ variant = 'light', opaque = false, style, children, ...rest }: GlassSurfaceProps) {
     const t = glass[variant];
     const base: ViewStyle = { borderWidth: StyleSheet.hairlineWidth * 2, borderColor: t.border, overflow: 'hidden' };
 
     if (Platform.OS === 'web') {
         const webGlass = {
-            backgroundColor: SUPPORTS_BACKDROP ? t.background : t.backgroundFallback,
+            backgroundColor: SUPPORTS_BACKDROP && !opaque ? t.background : t.backgroundFallback,
             backdropFilter: `blur(${t.blur}px) saturate(160%)`,
             WebkitBackdropFilter: `blur(${t.blur}px) saturate(160%)`,
         } as ViewStyle;

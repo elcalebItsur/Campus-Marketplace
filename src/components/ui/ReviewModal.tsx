@@ -1,18 +1,19 @@
 /**
- * ReviewModal — Star-rating sheet that floats up from the bottom.
- * Used from the Product Detail screen when a buyer wants to rate a seller.
+ * ReviewModal — hoja para calificar a quien vende (de 1 a 5 estrellas y comentario opcional).
+ * Se abre desde el detalle del producto.
  */
 import React, { useState } from 'react';
-import {
-    View, Text, StyleSheet, Modal, TouchableOpacity,
-    TextInput, KeyboardAvoidingView, Platform, TouchableWithoutFeedback,
-    ActivityIndicator, ScrollView,
-} from 'react-native';
+import { View, Text, StyleSheet, Modal, Pressable, KeyboardAvoidingView, Platform, ScrollView, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '@/theme/colors';
 import { typography } from '@/theme/typography';
-import { addReview, AddReviewParams } from '@/services/reviewService';
 import { fontFor } from '@/theme/fonts';
+import { focusRing, radius, spacing } from '@/theme/tokens';
+import { addReview } from '@/services/reviewService';
+import { AppButton } from './AppButton';
+import { AppInput } from './AppInput';
+import { GlassSurface } from './GlassSurface';
 
 interface Props {
     visible: boolean;
@@ -27,260 +28,176 @@ interface Props {
     productTitle: string;
 }
 
+const STAR_LABELS = ['', 'Malo', 'Regular', 'Bueno', 'Muy bueno', 'Excelente'];
+const COMMENT_MAX = 400;
+const webPointer = (Platform.OS === 'web' ? { cursor: 'pointer' } : {}) as ViewStyle;
+
 export function ReviewModal({
     visible, onClose, onSuccess,
     sellerId, sellerName, schoolId, reviewerId, reviewerName,
     productId, productTitle,
 }: Props) {
+    const insets = useSafeAreaInsets();
     const [rating, setRating] = useState<0 | 1 | 2 | 3 | 4 | 5>(0);
     const [comment, setComment] = useState('');
     const [loading, setLoading] = useState(false);
-    const [error, setError] = useState('');
+    const [ratingError, setRatingError] = useState<string | null>(null);
+    const [serverError, setServerError] = useState<string | null>(null);
+    const [focusedStar, setFocusedStar] = useState<number | null>(null);
 
     const reset = () => {
         setRating(0);
         setComment('');
-        setError('');
+        setRatingError(null);
+        setServerError(null);
         setLoading(false);
     };
 
     const handleClose = () => {
+        if (loading) return;
         reset();
         onClose();
     };
 
     const handleSubmit = async () => {
-        if (rating === 0) { setError('Selecciona una calificación'); return; }
-        if (!comment.trim()) { setError('Escribe un comentario'); return; }
-        setError('');
+        if (loading) return;
+        if (rating === 0) {
+            setRatingError('Elige de 1 a 5 estrellas.');
+            return;
+        }
+        setServerError(null);
         setLoading(true);
-
-        const params: AddReviewParams = {
-            sellerId,
-            schoolId,
-            reviewerId,
-            reviewerName,
-            rating: rating as 1 | 2 | 3 | 4 | 5,
-            comment: comment.trim(),
-            productId,
-            productTitle,
-        };
-
-        const { success, error: err } = await addReview(params);
+        const { success, error } = await addReview({
+            sellerId, schoolId, reviewerId, reviewerName,
+            rating, comment: comment.trim(), productId, productTitle,
+        });
         setLoading(false);
-
         if (success) {
             reset();
             onSuccess();
         } else {
-            setError(err ?? 'Error al guardar');
+            setServerError(`${error ?? 'No se pudo publicar la reseña.'} Lo que escribiste sigue aquí.`);
         }
     };
 
-    const STAR_LABELS = ['', 'Malo', 'Regular', 'Bueno', 'Muy bueno', 'Excelente'];
-
     return (
-        <Modal
-            visible={visible}
-            transparent
-            animationType="slide"
-            onRequestClose={handleClose}
-        >
-            <TouchableWithoutFeedback onPress={handleClose}>
-                <View style={styles.backdrop} />
-            </TouchableWithoutFeedback>
-
-            <KeyboardAvoidingView
-                behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-                style={styles.sheetWrapper}
-                pointerEvents="box-none"
-            >
-                <View style={styles.sheet}>
-                    {/* Handle */}
-                    <View style={styles.handle} />
-
-                    {/* Header */}
+        <Modal visible={visible} transparent animationType="slide" onRequestClose={handleClose} {...(Platform.OS === 'web' ? ({ 'aria-label': `Calificar a ${sellerName}` } as object) : null)}>
+            <KeyboardAvoidingView style={styles.backdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+                <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} accessible={false} importantForAccessibility="no" />
+                <GlassSurface opaque style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, spacing.lg) + spacing.sm }]} accessibilityViewIsModal={Platform.OS !== 'web'}>
                     <View style={styles.header}>
-                        <Text style={styles.title}>Calificar Vendedor</Text>
-                        <TouchableOpacity onPress={handleClose} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                            <Ionicons name="close" size={24} color={colors.textSecondary} />
-                        </TouchableOpacity>
+                        <Text style={styles.title} accessibilityRole="header">Calificar a {sellerName}</Text>
+                        <Pressable
+                            onPress={handleClose}
+                            accessibilityRole="button"
+                            accessibilityLabel="Cerrar"
+                            style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [styles.closeBtn, (pressed || hovered) && styles.closeBtnActive, webPointer]}
+                        >
+                            <Ionicons name="close" size={22} color={colors.text} />
+                        </Pressable>
                     </View>
 
-                    <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-                        {/* Seller + product info */}
-                        <View style={styles.infoBox}>
-                            <Ionicons name="person-circle-outline" size={20} color={colors.primary} />
-                            <Text style={styles.infoText}>
-                                <Text style={styles.infoBold}>{sellerName}</Text>
-                                {'  ·  '}
-                                <Text>{productTitle}</Text>
-                            </Text>
+                    <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: spacing.md }}>
+                        <Text style={styles.context}>Por “{productTitle}”. Tu reseña aparece en sus publicaciones con tu nombre.</Text>
+
+                        <View>
+                            <Text style={[styles.label, ratingError ? { color: colors.error } : null]} nativeID="rating-label">Calificación</Text>
+                            <View style={styles.starsRow} accessibilityRole="radiogroup" aria-labelledby="rating-label">
+                                {([1, 2, 3, 4, 5] as const).map((n) => {
+                                    const on = n <= rating;
+                                    return (
+                                        <Pressable
+                                            key={n}
+                                            onPress={() => { setRating(n); setRatingError(null); }}
+                                            onFocus={() => setFocusedStar(n)}
+                                            onBlur={() => setFocusedStar(null)}
+                                            accessibilityRole="radio"
+                                            accessibilityLabel={`${n} ${n === 1 ? 'estrella' : 'estrellas'}: ${STAR_LABELS[n]}`}
+                                            accessibilityState={{ checked: rating === n }}
+                                            aria-checked={rating === n}
+                                            style={[styles.star, focusedStar === n && focusRing, webPointer]}
+                                        >
+                                            <Ionicons
+                                                name={on ? 'star' : 'star-outline'}
+                                                size={34}
+                                                color={on ? colors.accent : ratingError ? colors.error : colors.borderStrong}
+                                            />
+                                        </Pressable>
+                                    );
+                                })}
+                            </View>
+                            {ratingError ? (
+                                <View style={styles.errorRow} accessibilityLiveRegion="polite">
+                                    <Ionicons name="alert-circle" size={14} color={colors.error} />
+                                    <Text style={styles.errorText}>{ratingError}</Text>
+                                </View>
+                            ) : (
+                                <Text style={styles.starLabel}>{rating ? STAR_LABELS[rating] : 'Toca una estrella'}</Text>
+                            )}
                         </View>
 
-                        {/* Star selector */}
-                        <Text style={styles.label}>Tu calificación</Text>
-                        <View style={styles.starsRow}>
-                            {([1, 2, 3, 4, 5] as const).map(n => (
-                                <TouchableOpacity
-                                    key={n}
-                                    onPress={() => setRating(n)}
-                                    activeOpacity={0.7}
-                                >
-                                    <Ionicons
-                                        name={n <= rating ? 'star' : 'star-outline'}
-                                        size={36}
-                                        color={n <= rating ? colors.accent : colors.border}
-                                    />
-                                </TouchableOpacity>
-                            ))}
-                        </View>
-                        {rating > 0 && (
-                            <Text style={styles.starLabel}>{STAR_LABELS[rating]}</Text>
-                        )}
-
-                        {/* Comment */}
-                        <Text style={styles.label}>Comentario</Text>
-                        <TextInput
-                            style={styles.commentInput}
+                        <AppInput
+                            label="Comentario (opcional)"
                             value={comment}
                             onChangeText={setComment}
-                            placeholder="Describe tu experiencia con este vendedor..."
-                            placeholderTextColor={colors.textMuted}
+                            placeholder="Ej. Puntual, el libro estaba como en las fotos."
                             multiline
                             numberOfLines={4}
-                            maxLength={400}
-                            textAlignVertical="top"
+                            maxLength={COMMENT_MAX}
+                            style={styles.comment}
+                            helperText={`${comment.length}/${COMMENT_MAX}`}
+                            containerStyle={{ marginBottom: 0 }}
                         />
-                        <Text style={styles.charCount}>{comment.length}/400</Text>
 
-                        {/* Error */}
-                        {!!error && (
-                            <View style={styles.errorRow}>
-                                <Ionicons name="alert-circle-outline" size={16} color={colors.error} />
-                                <Text style={styles.errorText}>{error}</Text>
+                        {serverError ? (
+                            <View style={styles.serverError} accessibilityRole="alert" accessibilityLiveRegion="assertive">
+                                <Ionicons name="alert-circle" size={18} color={colors.error} />
+                                <Text style={styles.serverErrorText}>{serverError}</Text>
                             </View>
-                        )}
+                        ) : null}
 
-                        {/* Submit */}
-                        <TouchableOpacity
-                            style={[styles.submitBtn, (loading || rating === 0) && styles.submitBtnDisabled]}
-                            onPress={handleSubmit}
-                            disabled={loading || rating === 0}
-                            activeOpacity={0.8}
-                        >
-                            {loading
-                                ? <ActivityIndicator size="small" color="#fff" />
-                                : <>
-                                    <Ionicons name="star" size={18} color="#fff" />
-                                    <Text style={styles.submitText}>Publicar Reseña</Text>
-                                </>
-                            }
-                        </TouchableOpacity>
+                        <View style={styles.actions}>
+                            <AppButton title="Cancelar" variant="ghost" onPress={handleClose} fullWidth={false} />
+                            <AppButton
+                                title="Publicar reseña"
+                                onPress={handleSubmit}
+                                loading={loading}
+                                fullWidth={false}
+                                style={{ flexGrow: 1 }}
+                                icon={<Ionicons name="star" size={18} color={colors.textOnDark} />}
+                            />
+                        </View>
                     </ScrollView>
-                </View>
+                </GlassSurface>
             </KeyboardAvoidingView>
         </Modal>
     );
 }
 
 const styles = StyleSheet.create({
-    backdrop: {
-        ...StyleSheet.absoluteFillObject,
-        backgroundColor: 'rgba(0,0,0,0.45)',
-    },
-    sheetWrapper: {
-        position: 'absolute',
-        bottom: 0,
-        left: 0,
-        right: 0,
-    },
+    backdrop: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end', alignItems: 'center' },
     sheet: {
-        backgroundColor: colors.surface,
-        borderTopLeftRadius: 24,
-        borderTopRightRadius: 24,
-        paddingHorizontal: 20,
-        paddingBottom: Platform.OS === 'ios' ? 40 : 24,
-        maxHeight: '90%',
+        width: '100%', maxWidth: 560, maxHeight: '90%',
+        borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg,
+        borderLeftWidth: 0, borderRightWidth: 0, borderBottomWidth: 0,
+        padding: spacing.xl, gap: spacing.md,
     },
-    handle: {
-        width: 40,
-        height: 4,
-        backgroundColor: colors.border,
-        borderRadius: 2,
-        alignSelf: 'center',
-        marginTop: 12,
-        marginBottom: 8,
-    },
-    header: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        marginBottom: 16,
-    },
-    title: { ...typography.presets.sectionTitle, color: colors.text },
-    infoBox: {
-        flexDirection: 'row',
-        alignItems: 'flex-start',
-        gap: 8,
-        backgroundColor: colors.backgroundAlt,
-        borderRadius: 10,
-        padding: 12,
-        marginBottom: 20,
-    },
-    infoText: { ...typography.presets.body, color: colors.textSecondary, flex: 1 },
-    infoBold: { fontWeight: '700', fontFamily: fontFor('700'), color: colors.text },
-    label: {
-        ...typography.presets.label,
-        color: colors.textSecondary,
-        letterSpacing: 0.8,
-        marginBottom: 10,
-    },
-    starsRow: {
-        flexDirection: 'row',
-        gap: 8,
-        marginBottom: 6,
-    },
-    starLabel: {
-        ...typography.presets.bodyMedium,
-        color: colors.accent,
-        marginBottom: 20,
-    },
-    commentInput: {
-        borderWidth: 1.5,
-        borderColor: colors.border,
-        borderRadius: 12,
-        padding: 14,
-        fontSize: 15,
-        fontFamily: fontFor(),
-        color: colors.text,
-        minHeight: 100,
-        backgroundColor: colors.inputBg,
-        marginBottom: 4,
-    },
-    charCount: {
-        ...typography.presets.caption,
-        color: colors.textMuted,
-        textAlign: 'right',
-        marginBottom: 16,
-    },
-    errorRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-        marginBottom: 12,
-    },
+    header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
+    title: { fontSize: 20, fontFamily: fontFor('800'), fontWeight: '800', color: colors.text, flex: 1 },
+    closeBtn: { width: 44, height: 44, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', marginRight: -spacing.sm },
+    closeBtnActive: { backgroundColor: colors.primaryTint },
+    context: { ...typography.presets.body, fontSize: 15, color: colors.textSecondary },
+    label: { ...typography.presets.label, color: colors.text, marginBottom: spacing.sm },
+    starsRow: { flexDirection: 'row', gap: spacing.xs },
+    star: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm },
+    starLabel: { ...typography.presets.bodyMedium, color: colors.textSecondary, marginTop: spacing.xs },
+    errorRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: spacing.xs },
     errorText: { ...typography.presets.caption, color: colors.error },
-    submitBtn: {
-        backgroundColor: colors.primary,
-        borderRadius: 14,
-        paddingVertical: 15,
-        flexDirection: 'row',
-        justifyContent: 'center',
-        alignItems: 'center',
-        gap: 8,
-        marginBottom: 8,
+    comment: { minHeight: 100, textAlignVertical: 'top' },
+    serverError: {
+        flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, padding: spacing.md,
+        borderRadius: radius.sm, backgroundColor: colors.errorLight, borderWidth: 1, borderColor: colors.error,
     },
-    submitBtnDisabled: { opacity: 0.45 },
-    submitText: { color: '#fff', fontSize: 16, fontWeight: '700', fontFamily: fontFor('700') },
+    serverErrorText: { ...typography.presets.caption, fontSize: 14, color: colors.error, flex: 1 },
+    actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
 });

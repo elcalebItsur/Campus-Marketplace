@@ -99,7 +99,7 @@ function RootLayoutNav() {
                 <Stack.Screen name="admin/dashboard" options={{ title: 'Administración' }} />
                 <Stack.Screen name="admin/reports" options={{ title: 'Reportes' }} />
                 <Stack.Screen name="account-status" options={{ headerShown: false }} />
-                <Stack.Screen name="auth/register-external" options={{ title: 'Registro con invitación' }} />
+                <Stack.Screen name="auth/register-external" options={{ headerShown: false, title: 'Registro con invitación' }} />
                 <Stack.Screen name="invitations" options={{ title: 'Invitar externos' }} />
                 <Stack.Screen name="admin/externals" options={{ title: 'Personas externas' }} />
                 <Stack.Screen name="notifications" options={{ title: 'Notificaciones' }} />

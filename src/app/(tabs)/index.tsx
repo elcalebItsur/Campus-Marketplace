@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import {
-    View, FlatList, StyleSheet, ActivityIndicator,
+    View, StyleSheet,
     Text, TouchableOpacity, ScrollView, RefreshControl,
-    TextInput, useWindowDimensions, Platform, Image, Modal,
+    TextInput, useWindowDimensions, Platform, Image, Modal, Pressable,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -20,8 +20,8 @@ import { useDebounce } from '@/utils/useDebounce';
 import { SkeletonCard } from '@/components/ui/SkeletonCard';
 import { PWAInstallPrompt } from '@/components/ui/PWAInstallPrompt';
 import { filterProducts } from '@/utils/productFilters';
-import { formatPrice } from '@/utils/text';
-import { logger } from '@/utils/logger';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { AppButton } from '@/components/ui/AppButton';
 
 import type { ComponentProps } from 'react';
 import { fontFor } from '@/theme/fonts';
@@ -111,6 +111,10 @@ export default function HomeScreen() {
     if (minPrice || maxPrice) activeFilters.push(`Precio ${minPrice || '0'}-${maxPrice || 'sin máximo'}`);
     if (selectedCondition) activeFilters.push(CONDITION_LABELS[selectedCondition as keyof typeof CONDITION_LABELS] || selectedCondition);
     const hasActiveFilters = activeFilters.length > 0;
+    const categoryMatches = CATEGORIES.filter(c => c.label !== 'Todos' && c.label !== activeCategory && normalize(c.label).includes(normalize(searchQuery)));
+    const priceRangeError = minPrice && maxPrice && parseFloat(minPrice) > parseFloat(maxPrice)
+        ? 'El precio mínimo es mayor que el máximo; no habrá resultados.'
+        : null;
     const clearFilters = () => {
         setActiveCategory('Todos');
         setSearchQuery('');
@@ -179,8 +183,7 @@ export default function HomeScreen() {
                         styles.topBar,
                         { paddingTop: getSafeTopInset(insets.top) + 6 },
                         isLargeScreen && styles.topBarWeb,
-                        isMobileWeb && styles.topBarMobileWeb
-                    ]}>
+                                            ]}>
                         {/* Branding row */}
                         <View style={styles.brandRow}>
                             <View style={styles.brandLeft}>
@@ -255,8 +258,8 @@ export default function HomeScreen() {
                     {/* PWA Install Prompt for Mobile Web */}
                     {isMobileWeb && <PWAInstallPrompt />}
 
-                    <View style={[isLargeScreen && styles.twoColumnLayout]}>
-                        <View style={[isLargeScreen && styles.leftColumn]}>
+                    <View>
+                        <View>
                             <View style={[
                                 styles.searchBarWrapper, 
                                 isLargeScreen && styles.searchBarWrapperWeb,
@@ -296,19 +299,21 @@ export default function HomeScreen() {
                                         accessibilityRole="button"
                                         accessibilityLabel={(minPrice || maxPrice || selectedCondition) ? 'Filtros (activos)' : 'Filtros'}
                                     >
-                                        <Ionicons name="options-outline" size={20} color={(minPrice || maxPrice || selectedCondition) ? '#fff' : colors.primary} />
-                                        {(isLargeScreen || isMobileWeb) && <Text style={[styles.filterBtnText, (minPrice || maxPrice || selectedCondition) && { color: '#fff' }]}>Filtros</Text>}
+                                        <Ionicons name="options-outline" size={20} color={(minPrice || maxPrice || selectedCondition) ? colors.textOnDark : colors.primary} />
+                                        {(isLargeScreen || isMobileWeb) && <Text style={[styles.filterBtnText, (minPrice || maxPrice || selectedCondition) && { color: colors.textOnDark }]}>Filtros</Text>}
                                     </TouchableOpacity>
                                 </View>
                                 
                                 {/* Search Suggestions Dropdown */}
-                                {searchQuery.length > 1 && (
+                                {searchQuery.length > 1 && categoryMatches.length > 0 && (
                                     <View style={styles.suggestionsBox}>
-                                        {CATEGORIES.filter(c => c.label !== 'Todos' && normalize(c.label).includes(normalize(searchQuery)))
+                                        {categoryMatches
                                             .map(c => (
                                                 <TouchableOpacity 
-                                                    key={c.label} 
+                                                    key={c.label}
                                                     style={styles.suggestionItem}
+                                                    accessibilityRole="button"
+                                                    accessibilityLabel={`Buscar en ${c.label}`}
                                                     onPress={() => {
                                                         setActiveCategory(c.label);
                                                         setSearchQuery('');
@@ -328,6 +333,8 @@ export default function HomeScreen() {
                                     horizontal
                                     showsHorizontalScrollIndicator={false}
                                     contentContainerStyle={styles.categoriesRow}
+                                    accessibilityRole="radiogroup"
+                                    accessibilityLabel="Categoría"
                                 >
                                     {CATEGORIES.map(cat => {
                                         const isActive = activeCategory === cat.label;
@@ -337,13 +344,14 @@ export default function HomeScreen() {
                                                 style={[styles.chip, isActive && styles.chipActive]}
                                                 onPress={() => setActiveCategory(cat.label)}
                                                 activeOpacity={0.75}
-                                                accessibilityRole="button"
-                                                accessibilityState={{ selected: isActive }}
+                                                accessibilityRole="radio"
+                                                accessibilityState={{ checked: isActive }}
+                                                aria-checked={isActive}
                                             >
                                                 <Ionicons
                                                     name={cat.icon}
                                                     size={14}
-                                                    color={isActive ? '#fff' : colors.primary}
+                                                    color={isActive ? colors.textOnDark : colors.primary}
                                                 />
                                                 <Text style={[styles.chipText, isActive && styles.chipTextActive]}>
                                                     {cat.label}
@@ -379,37 +387,34 @@ export default function HomeScreen() {
                                 {loading ? (
                                     renderSkeletons()
                                 ) : loadError ? (
-                                    <View style={styles.center}>
-                                        <Ionicons name="cloud-offline-outline" size={56} color={colors.textMuted} />
-                                        <Text style={styles.emptyTitle}>No pudimos cargar los productos</Text>
-                                        <Text style={styles.emptySubtitle}>Revisa tu conexión e intenta de nuevo.</Text>
-                                        <TouchableOpacity
-                                            style={styles.retryButton}
-                                            onPress={handleRefresh}
-                                            accessibilityRole="button"
-                                        >
-                                            <Ionicons name="refresh" size={18} color="#fff" />
-                                            <Text style={styles.retryButtonText}>Intentar de nuevo</Text>
-                                        </TouchableOpacity>
-                                    </View>
+                                    <EmptyState
+                                        tone="error"
+                                        icon="cloud-offline-outline"
+                                        title="No pudimos cargar los productos"
+                                        body="Revisa tu conexión e inténtalo de nuevo."
+                                        actionLabel="Intentar de nuevo"
+                                        onAction={handleRefresh}
+                                    />
                                 ) : filteredProducts.length === 0 ? (
-                                    <View style={styles.center}>
-                                        <Ionicons
-                                            name={debouncedSearch.trim() ? 'search-outline' : 'file-tray-outline'}
-                                            size={64}
-                                            color={colors.border}
+                                    hasActiveFilters ? (
+                                        <EmptyState
+                                            icon="search-outline"
+                                            title="Nada coincide con tu búsqueda"
+                                            body={products.length
+                                                ? `Hay ${products.length} ${products.length === 1 ? 'producto publicado' : 'productos publicados'}, pero ninguno con ${activeFilters.join(', ')}.`
+                                                : 'Todavía no hay productos publicados en tu escuela.'}
+                                            actionLabel="Quitar filtros"
+                                            onAction={clearFilters}
                                         />
-                                        <Text style={styles.emptyTitle}>
-                                            {debouncedSearch.trim() ? 'Sin resultados' : 'Sin productos aquí'}
-                                        </Text>
-                                        <Text style={styles.emptySubtitle}>
-                                            {debouncedSearch.trim()
-                                                ? 'Intenta con otro término de búsqueda o cambia la categoría.'
-                                                : activeCategory !== 'Todos'
-                                                    ? `No hay productos en "${activeCategory}" aún.`
-                                                    : 'Sé el primero en publicar algo.'}
-                                        </Text>
-                                    </View>
+                                    ) : (
+                                        <EmptyState
+                                            icon="storefront-outline"
+                                            title="Aún no hay productos"
+                                            body="Cuando alguien de tu escuela publique algo, aparecerá aquí. Puedes ser la primera persona."
+                                            actionLabel="Vender algo"
+                                            onAction={() => router.push('/(tabs)/publish')}
+                                        />
+                                    )
                                 ) : (
                                     <View style={[styles.list, { flexDirection: 'row', flexWrap: 'wrap', gap: GRID_GAP }]}>
                                         {filteredProducts.map(item => (
@@ -436,10 +441,11 @@ export default function HomeScreen() {
                 animationType="slide"
                 transparent={true}
                 onRequestClose={() => setShowFilters(false)}
+                {...(Platform.OS === 'web' ? ({ 'aria-label': 'Filtros' } as object) : null)}
             >
                 <View style={styles.modalBackdrop}>
-                    <TouchableOpacity style={StyleSheet.absoluteFill} onPress={() => setShowFilters(false)} accessibilityLabel="Cerrar filtros" />
-                    <GlassSurface style={styles.filterSheet} accessibilityViewIsModal>
+                    <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowFilters(false)} accessible={false} importantForAccessibility="no" />
+                    <GlassSurface opaque style={[styles.filterSheet, { paddingBottom: Math.max(insets.bottom, spacing.lg) + spacing.sm }]} accessibilityViewIsModal={Platform.OS !== 'web'}>
                         <View style={styles.sheetHeader}>
                             <Text style={styles.sheetTitle} accessibilityRole="header">Filtros</Text>
                             <TouchableOpacity onPress={() => setShowFilters(false)} accessibilityRole="button" accessibilityLabel="Cerrar" hitSlop={10}>
@@ -477,18 +483,26 @@ export default function HomeScreen() {
                                 </View>
                             </View>
 
+                            {priceRangeError ? (
+                                <View style={styles.rangeErrorRow} accessibilityLiveRegion="polite" aria-live="polite">
+                                    <Ionicons name="alert-circle" size={14} color={colors.error} />
+                                    <Text style={styles.rangeError}>{priceRangeError}</Text>
+                                </View>
+                            ) : null}
+
                             {/* Condition */}
-                            <Text style={styles.filterLabel}>Condición</Text>
-                            <View style={styles.conditionRow}>
-                                {Object.entries(CONDITION_LABELS).map(([cond, label]) => {
+                            <Text style={styles.filterLabel} nativeID="condition-label">Condición</Text>
+                            <View style={styles.conditionRow} accessibilityRole="radiogroup" aria-labelledby="condition-label">
+                                {([[null, 'Cualquiera'], ...Object.entries(CONDITION_LABELS)] as [string | null, string][]).map(([cond, label]) => {
                                     const isActive = selectedCondition === cond;
                                     return (
                                         <TouchableOpacity
-                                            key={cond}
+                                            key={cond ?? 'any'}
                                             style={[styles.conditionChip, isActive && styles.conditionChipActive]}
-                                            onPress={() => setSelectedCondition(isActive ? null : cond)}
-                                            accessibilityRole="button"
-                                            accessibilityState={{ selected: isActive }}
+                                            onPress={() => setSelectedCondition(cond)}
+                                            accessibilityRole="radio"
+                                            accessibilityState={{ checked: isActive }}
+                                            aria-checked={isActive}
                                         >
                                             <Text style={[styles.conditionChipText, isActive && styles.conditionChipTextActive]}>
                                                 {label}
@@ -498,20 +512,19 @@ export default function HomeScreen() {
                                 })}
                             </View>
 
-                            <TouchableOpacity 
-                                style={styles.resetBtn}
-                                onPress={clearFilters}
-                            >
-                                <Text style={styles.resetBtnText}>Quitar filtros</Text>
-                            </TouchableOpacity>
                         </ScrollView>
 
-                        <TouchableOpacity 
-                            style={styles.applyBtn}
-                            onPress={() => setShowFilters(false)}
-                        >
-                            <Text style={styles.applyBtnText}>Ver {filteredProducts.length} {filteredProducts.length === 1 ? 'producto' : 'productos'}</Text>
-                        </TouchableOpacity>
+                        <View style={styles.sheetActions}>
+                            {hasActiveFilters ? (
+                                <AppButton title="Quitar filtros" variant="ghost" onPress={clearFilters} fullWidth={false} style={styles.sheetReset} />
+                            ) : null}
+                            <AppButton
+                                title={filteredProducts.length ? `Ver ${filteredProducts.length} ${filteredProducts.length === 1 ? 'producto' : 'productos'}` : 'Sin resultados con estos filtros'}
+                                onPress={() => setShowFilters(false)}
+                                fullWidth={false}
+                                style={styles.sheetApply}
+                            />
+                        </View>
                     </GlassSurface>
                 </View>
             </Modal>
@@ -546,82 +559,6 @@ const styles = StyleSheet.create({
         width: '100%',
         maxWidth: 1200,
         paddingHorizontal: spacing.lg,
-    },
-    heroBanner: {
-        backgroundColor: colors.primary,
-        borderRadius: 18,
-        paddingVertical: 24,
-        paddingHorizontal: 32,
-        marginBottom: 22,
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        overflow: 'hidden',
-        shadowColor: colors.primary,
-        shadowOffset: { width: 0, height: 10 },
-        shadowOpacity: 0.15,
-        shadowRadius: 20,
-        elevation: 8,
-    },
-    heroContent: {
-        flex: 1,
-        zIndex: 2,
-    },
-    heroTitle: {
-        fontSize: 28,
-        fontWeight: '900',
-        fontFamily: fontFor('900'),
-        color: '#fff',
-        marginBottom: 8,
-        letterSpacing: 0,
-    },
-    heroSubtitle: {
-        fontSize: 15,
-        fontFamily: fontFor(),
-        color: 'rgba(255,255,255,0.85)',
-        marginBottom: 14,
-        maxWidth: 560,
-        lineHeight: 22,
-    },
-    heroButton: {
-        backgroundColor: colors.accent,
-        paddingHorizontal: 20,
-        paddingVertical: 10,
-        borderRadius: 8,
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 10,
-        alignSelf: 'flex-start',
-    },
-    heroButtonText: {
-        color: '#fff',
-        fontSize: 14,
-        fontWeight: '700',
-        fontFamily: fontFor('700'),
-    },
-    heroDecoration: {
-        position: 'absolute',
-        right: -20,
-        bottom: -20,
-        zIndex: 1,
-    },
-    twoColumnLayout: {
-        flexDirection: 'row',
-        gap: 30,
-    },
-    leftColumn: {
-        flex: 1,
-    },
-    rightSidebar: {
-        width: 320,
-        gap: 24,
-    },
-    sidebarSection: {
-        backgroundColor: colors.surface,
-        borderRadius: 20,
-        padding: 20,
-        borderWidth: 1,
-        borderColor: colors.border,
     },
     topBar: {
         paddingHorizontal: spacing.lg,
@@ -665,83 +602,6 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         gap: 12,
-    },
-    brandIconWrap: {
-        width: 40,
-        height: 40,
-        borderRadius: 12,
-        backgroundColor: 'rgba(255,255,255,0.2)',
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-    sidebarSectionTitle: {
-        fontSize: 16,
-        fontWeight: '800',
-        fontFamily: fontFor('800'),
-        color: colors.text,
-        marginBottom: 16,
-    },
-    recentItem: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 12,
-        marginBottom: 12,
-    },
-    recentThumb: {
-        width: 50,
-        height: 50,
-        borderRadius: 10,
-        backgroundColor: colors.background,
-    },
-    recentInfo: {
-        flex: 1,
-    },
-    recentTitle: {
-        fontSize: 14,
-        fontWeight: '600',
-        fontFamily: fontFor('600'),
-        color: colors.text,
-    },
-    recentPrice: {
-        fontSize: 13,
-        fontWeight: '700',
-        fontFamily: fontFor('700'),
-        color: colors.primary,
-        marginTop: 2,
-    },
-    statsCard: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 16,
-    },
-    statsValue: {
-        fontSize: 24,
-        fontWeight: '900',
-        fontFamily: fontFor('900'),
-        color: colors.primary,
-    },
-    statsLabel: {
-        fontSize: 13,
-        color: colors.textMuted,
-        fontWeight: '500',
-        fontFamily: fontFor('500'),
-    },
-    tipCard: {
-        flexDirection: 'row',
-        gap: 12,
-        backgroundColor: colors.accent + '10',
-        padding: 14,
-        borderRadius: 12,
-        borderLeftWidth: 4,
-        borderLeftColor: colors.accent,
-    },
-    tipText: {
-        flex: 1,
-        fontSize: 13,
-        color: colors.textSecondary,
-        lineHeight: 18,
-        fontWeight: '500',
-        fontFamily: fontFor('500'),
     },
     brandMark: {
         width: 32,
@@ -857,6 +717,7 @@ const styles = StyleSheet.create({
     },
     searchInput: {
         flex: 1,
+        minWidth: 0,
         fontSize: 16,
         fontFamily: fontFor('400'),
         color: colors.text,
@@ -887,15 +748,6 @@ const styles = StyleSheet.create({
     },
     categoriesSectionWeb: {
         paddingTop: 0,
-    },
-    categoriesLabel: {
-        fontSize: 12,
-        fontWeight: '700',
-        fontFamily: fontFor('700'),
-        color: colors.textMuted,
-        letterSpacing: 0.8,
-        paddingHorizontal: 16,
-        marginBottom: 8,
     },
     categoriesRow: {
         paddingHorizontal: spacing.lg,
@@ -932,50 +784,6 @@ const styles = StyleSheet.create({
     list: {
         paddingHorizontal: spacing.lg,
         paddingBottom: spacing.xl,
-    },
-    columnWrapper: {
-        justifyContent: 'space-between',
-    },
-    center: {
-        flex: 1,
-        justifyContent: 'center',
-        alignItems: 'center',
-        gap: 12,
-        paddingVertical: 60,
-    },
-    loadingText: {
-        ...typography.presets.caption,
-        color: colors.textMuted,
-        marginTop: 8,
-    },
-    emptyTitle: {
-        ...typography.presets.sectionTitle,
-        color: colors.text,
-        fontSize: 22,
-        marginTop: 12,
-    },
-    emptySubtitle: {
-        ...typography.presets.body,
-        color: colors.textSecondary,
-        textAlign: 'center',
-        paddingHorizontal: 40,
-        maxWidth: 400,
-    },
-    retryButton: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 8,
-        backgroundColor: colors.primary,
-        borderRadius: 8,
-        paddingHorizontal: 16,
-        paddingVertical: 10,
-        marginTop: 8,
-    },
-    retryButtonText: {
-        color: '#fff',
-        fontSize: 14,
-        fontWeight: '700',
-        fontFamily: fontFor('700'),
     },
 
     // ─── Filter & Search Phase 2 Styles ─────────────────────────────────
@@ -1026,7 +834,7 @@ const styles = StyleSheet.create({
     },
     modalBackdrop: {
         flex: 1,
-        backgroundColor: 'rgba(15, 27, 45, 0.28)',
+        backgroundColor: colors.overlay,
         justifyContent: 'flex-end',
         alignItems: 'center',
     },
@@ -1050,7 +858,28 @@ const styles = StyleSheet.create({
         color: colors.text,
     },
     sheetContent: {
-        marginBottom: 20,
+        marginBottom: spacing.lg,
+    },
+    sheetActions: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        gap: spacing.sm,
+        justifyContent: 'flex-end',
+    },
+    sheetReset: {},
+    sheetApply: {
+        flexGrow: 1,
+    },
+    rangeErrorRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        marginTop: spacing.sm,
+    },
+    rangeError: {
+        ...typography.presets.caption,
+        color: colors.error,
+        flex: 1,
     },
     filterLabel: {
         fontSize: 15,
@@ -1116,33 +945,8 @@ const styles = StyleSheet.create({
         color: colors.textOnDark,
         fontFamily: fontFor('600'),
     },
-    applyBtn: {
-        backgroundColor: colors.primary,
-        minHeight: 52,
-        borderRadius: radius.sm,
-        justifyContent: 'center',
-        alignItems: 'center',
-        marginTop: spacing.sm,
-    },
-    applyBtnText: {
-        color: '#fff',
-        fontSize: 16,
-        fontWeight: '700',
-        fontFamily: fontFor('700'),
-    },
-    resetBtn: {
-        alignSelf: 'center',
-        marginTop: spacing.xl,
-        padding: spacing.sm,
-    },
-    resetBtnText: {
-        fontSize: 15,
-        color: colors.primary,
-        fontFamily: fontFor('600'),
-    },
 
     // ─── Mobile Web Specific Styles ──────────────────────────────────
-    topBarMobileWeb: {},
     // En navegador móvil la búsqueda queda fija arriba al hacer scroll (flat: borde, sin sombra)
     searchBarWrapperMobileWeb: {
         // @ts-ignore: sticky solo existe en web
@@ -1158,9 +962,5 @@ const styles = StyleSheet.create({
     filterBtnMobileWeb: {
         height: 48,
         paddingHorizontal: 12,
-    },
-    chipMobileWeb: {
-        paddingVertical: 12,
-        paddingHorizontal: 18,
     },
 });

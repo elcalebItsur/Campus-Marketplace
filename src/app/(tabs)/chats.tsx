@@ -1,29 +1,30 @@
 import React, { useEffect, useState } from 'react';
-import {
-    View, Text, StyleSheet, FlatList,
-    TouchableOpacity, ActivityIndicator, Platform,
-} from 'react-native';
+import { View, Text, StyleSheet, FlatList, Pressable, ActivityIndicator, Platform, ViewStyle } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { UserAvatar } from '@/components/ui/UserAvatar';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { colors } from '@/theme/colors';
-import { typography } from '@/theme/typography';
+import { fontFor } from '@/theme/fonts';
+import { focusRing, layout, radius, spacing } from '@/theme/tokens';
 import { useAuth } from '@/context/AuthContext';
 import { Chat } from '@/types/chat';
 import { subscribeToChats, markChatAsRead } from '@/services/chatService';
-import { fontFor } from '@/theme/fonts';
 import { formatPrice } from '@/utils/text';
 import { useTabBarSpace } from '@/hooks/useTabBarSpace';
 
 function formatTime(iso: string): string {
     const d = new Date(iso);
     const now = new Date();
-    const diffDays = Math.floor((now.getTime() - d.getTime()) / 86_400_000);
+    const startOf = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const diffDays = Math.round((startOf(now) - startOf(d)) / 86_400_000);
     if (diffDays === 0) return d.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
     if (diffDays === 1) return 'Ayer';
     if (diffDays < 7) return d.toLocaleDateString('es-MX', { weekday: 'short' });
-    return d.toLocaleDateString('es-MX', { day: '2-digit', month: 'short' });
+    return d.toLocaleDateString('es-MX', { day: 'numeric', month: 'short' });
 }
+
+const webPointer = (Platform.OS === 'web' ? { cursor: 'pointer' } : {}) as ViewStyle;
 
 export default function ChatsScreen() {
     const tabBarSpace = useTabBarSpace();
@@ -31,99 +32,45 @@ export default function ChatsScreen() {
     const router = useRouter();
     const [chats, setChats] = useState<Chat[]>([]);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState(false);
+    const [retryKey, setRetryKey] = useState(0);
 
     useEffect(() => {
         if (!user) return;
         setLoading(true);
-        const unsub = subscribeToChats(user.id, (data) => {
+        setLoadError(false);
+        return subscribeToChats(user.id, (data, hasError) => {
             setChats(data);
+            setLoadError(Boolean(hasError));
             setLoading(false);
         });
-        return unsub;
-    }, [user]);
+    }, [user, retryKey]);
 
-    // Mark chat as read and navigate to it
-    const openChat = async (chat: Chat) => {
-        if (chat.unreadCount > 0) {
-            markChatAsRead(chat.id).catch(() => { });
-        }
+    const openChat = (chat: Chat, hasUnread: boolean) => {
+        // Solo quien recibe limpia el contador; si el último mensaje es mío, el contador es de la otra persona
+        if (hasUnread) markChatAsRead(chat.id).catch(() => { });
         router.push(`/chat/${chat.id}`);
-    };
-
-    const getOtherName = (chat: Chat): string => {
-        if (!user) return '';
-        const otherId = chat.participants.find(p => p !== user.id) ?? '';
-        return chat.participantsMap[otherId] ?? 'Usuario';
-    };
-
-    const getAvatarLetter = (name: string) => name.charAt(0).toUpperCase();
-
-    const getOtherUserId = (chat: Chat): string => {
-        if (!user) return '';
-        return chat.participants.find(p => p !== user.id) ?? '';
-    };
-
-    const renderItem = ({ item }: { item: Chat }) => {
-        const otherName = getOtherName(item);
-        const otherId = getOtherUserId(item);
-        const otherPhoto = item.participantsPhotosMap?.[otherId];
-        // Only show unread badge when WE are the recipient (not the sender)
-        const hasUnread = item.unreadCount > 0 && item.lastSenderId !== user?.id;
-
-        return (
-            <TouchableOpacity
-                style={styles.chatRow}
-                onPress={() => openChat(item)}
-                activeOpacity={0.7}
-            >
-                {/* Avatar */}
-                <UserAvatar 
-                    userId={otherId} 
-                    userName={otherName} 
-                    size={52} 
-                    initialPhoto={otherPhoto} 
-                />
-
-                {/* Content */}
-                <View style={styles.chatContent}>
-                    <View style={styles.chatHeader}>
-                        <Text style={[styles.chatName, hasUnread && styles.chatNameBold]} numberOfLines={1}>
-                            {otherName}
-                        </Text>
-                        <Text style={styles.chatTime}>{formatTime(item.lastMessageAt)}</Text>
-                    </View>
-
-                    <View style={styles.chatProductRow}>
-                        <Ionicons name="cube-outline" size={11} color={colors.textSecondary} />
-                        <Text style={styles.chatProductTitle} numberOfLines={1}>
-                            {item.productTitle} · {formatPrice(item.productPrice)}
-                        </Text>
-                    </View>
-
-                    <View style={styles.lastMsgRow}>
-                        <Text
-                            style={[styles.lastMsg, hasUnread && styles.lastMsgBold]}
-                            numberOfLines={1}
-                        >
-                            {item.lastMessage || 'Inicia la conversación...'}
-                        </Text>
-                        {hasUnread && (
-                            <View style={styles.badge}>
-                                <Text style={styles.badgeText}>
-                                    {item.unreadCount > 9 ? '9+' : item.unreadCount}
-                                </Text>
-                            </View>
-                        )}
-                    </View>
-                </View>
-            </TouchableOpacity>
-        );
     };
 
     if (loading) {
         return (
-            <View style={styles.center}>
+            <View style={styles.center} accessibilityLabel="Cargando conversaciones" accessibilityLiveRegion="polite">
                 <ActivityIndicator size="large" color={colors.primary} />
+            </View>
+        );
+    }
+
+    if (loadError) {
+        return (
+            <View style={styles.center}>
+                <EmptyState
+                    tone="error"
+                    icon="cloud-offline-outline"
+                    title="No pudimos cargar tus chats"
+                    body="Revisa tu conexión e inténtalo de nuevo."
+                    actionLabel="Intentar de nuevo"
+                    onAction={() => setRetryKey((k) => k + 1)}
+                />
             </View>
         );
     }
@@ -131,80 +78,137 @@ export default function ChatsScreen() {
     if (chats.length === 0) {
         return (
             <View style={styles.center}>
-                <View style={styles.emptyIconWrap}>
-                    <Ionicons name="chatbubbles-outline" size={52} color={colors.primary} />
-                </View>
-                <Text style={styles.emptyTitle}>Sin conversaciones</Text>
-                <Text style={styles.emptySub}>
-                    Cuando contactes a un vendedor, el chat aparecerá aquí
-                </Text>
+                <EmptyState
+                    icon="chatbubbles-outline"
+                    title="Aún no tienes conversaciones"
+                    body="Abre un producto y toca “Escribir al vendedor”. Las conversaciones aparecerán aquí."
+                    actionLabel="Explorar productos"
+                    onAction={() => router.push('/(tabs)')}
+                />
             </View>
         );
     }
 
+    const unreadTotal = chats.filter((c) => c.unreadCount > 0 && c.lastSenderId !== user?.id).length;
+
     return (
         <FlatList
             data={chats}
-            keyExtractor={c => c.id}
-            renderItem={renderItem}
+            keyExtractor={(c) => c.id}
             style={styles.list}
             contentContainerStyle={[styles.listContent, { paddingBottom: tabBarSpace }]}
-            ItemSeparatorComponent={() => <View style={styles.separator} />}
+            ListHeaderComponent={
+                <Text style={styles.summary} accessibilityLiveRegion="polite">
+                    {unreadTotal > 0
+                        ? `${unreadTotal} ${unreadTotal === 1 ? 'conversación sin leer' : 'conversaciones sin leer'}`
+                        : `${chats.length} ${chats.length === 1 ? 'conversación' : 'conversaciones'}`}
+                </Text>
+            }
+            renderItem={({ item, index }) => (
+                <ChatRow
+                    chat={item}
+                    myId={user?.id ?? ''}
+                    first={index === 0}
+                    last={index === chats.length - 1}
+                    onPress={openChat}
+                />
+            )}
         />
+    );
+}
+
+function ChatRow({ chat, myId, first, last, onPress }: {
+    chat: Chat; myId: string; first: boolean; last: boolean; onPress: (chat: Chat, hasUnread: boolean) => void;
+}) {
+    const [focused, setFocused] = useState(false);
+    const otherId = chat.participants.find((p) => p !== myId) ?? '';
+    const otherName = chat.participantsMap[otherId] ?? 'Usuario';
+    const otherPhoto = chat.participantsPhotosMap?.[otherId];
+    // El contador solo es mío si el último mensaje lo mandó la otra persona
+    const hasUnread = chat.unreadCount > 0 && chat.lastSenderId !== myId;
+    const mineLast = chat.lastSenderId === myId;
+    const preview = chat.lastMessage ? `${mineLast ? 'Tú: ' : ''}${chat.lastMessage}` : 'Sin mensajes todavía';
+    const time = chat.lastMessageAt ? formatTime(chat.lastMessageAt) : '';
+
+    const label = [
+        otherName,
+        hasUnread ? `${chat.unreadCount} ${chat.unreadCount === 1 ? 'mensaje sin leer' : 'mensajes sin leer'}` : null,
+        `sobre ${chat.productTitle}`,
+        preview,
+        time,
+    ].filter(Boolean).join('. ');
+
+    return (
+        <Pressable
+            onPress={() => onPress(chat, hasUnread)}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+                styles.row,
+                first && styles.rowFirst,
+                last && styles.rowLast,
+                !last && styles.rowDivider,
+                (pressed || hovered) && styles.rowActive,
+                focused && focusRing,
+                webPointer,
+            ]}
+        >
+            <UserAvatar userId={otherId} userName={otherName} size={48} initialPhoto={otherPhoto} />
+            <View style={styles.rowBody}>
+                <View style={styles.rowHeader}>
+                    <Text style={[styles.name, hasUnread && styles.nameUnread]} numberOfLines={1}>{otherName}</Text>
+                    <Text style={[styles.time, hasUnread && styles.timeUnread]}>{time}</Text>
+                </View>
+                <View style={styles.productRow}>
+                    <Ionicons name="pricetag-outline" size={12} color={colors.textSecondary} />
+                    <Text style={styles.product} numberOfLines={1}>
+                        {chat.productTitle} · {formatPrice(chat.productPrice)}
+                    </Text>
+                </View>
+                <View style={styles.previewRow}>
+                    <Text style={[styles.preview, hasUnread && styles.previewUnread]} numberOfLines={1}>{preview}</Text>
+                    {hasUnread ? (
+                        <View style={styles.badge}>
+                            <Text style={styles.badgeText}>{chat.unreadCount > 9 ? '9+' : chat.unreadCount}</Text>
+                        </View>
+                    ) : null}
+                </View>
+            </View>
+        </Pressable>
     );
 }
 
 const styles = StyleSheet.create({
     list: { flex: 1, backgroundColor: colors.background },
-    listContent: { paddingVertical: 8 },
-    center: {
-        flex: 1,
-        justifyContent: 'center',
-        alignItems: 'center',
-        gap: 12,
-        padding: 32,
-        backgroundColor: colors.background,
-    },
-    emptyIconWrap: {
-        width: 80,
-        height: 80,
-        borderRadius: 40,
-        backgroundColor: colors.primary + '12',
-        justifyContent: 'center',
-        alignItems: 'center',
-        marginBottom: 8,
-    },
-    emptyTitle: { ...typography.presets.sectionTitle, color: colors.text, fontSize: 18 },
-    emptySub: { ...typography.presets.body, color: colors.textMuted, textAlign: 'center', lineHeight: 22, maxWidth: 280 },
+    listContent: { padding: spacing.lg, width: '100%', maxWidth: layout.maxFormWidth + 160, alignSelf: 'center' },
+    center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.background },
+    summary: { fontSize: 14, fontFamily: fontFor('500'), fontWeight: '500', color: colors.textSecondary, marginBottom: spacing.sm },
 
-    chatRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingHorizontal: 16,
-        paddingVertical: Platform.OS === 'android' ? 14 : 14,
-        backgroundColor: colors.surface,
-        gap: 14,
-        minHeight: 76,
+    row: {
+        flexDirection: 'row', alignItems: 'center', gap: spacing.md,
+        paddingHorizontal: spacing.lg, paddingVertical: spacing.md, minHeight: 76,
+        backgroundColor: colors.surface, borderLeftWidth: 1, borderRightWidth: 1, borderColor: colors.border,
     },
-    chatContent: { flex: 1, gap: 3 },
-    chatHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-    chatName: { fontSize: 16, fontWeight: '600', fontFamily: fontFor('600'), color: colors.text, flex: 1, marginRight: 8 },
-    chatNameBold: { fontWeight: '800', fontFamily: fontFor('800') },
-    chatTime: { fontSize: 12, fontFamily: fontFor(), color: colors.textMuted },
-    chatProductRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-    chatProductTitle: { fontSize: 12, fontFamily: fontFor(), color: colors.textSecondary, flex: 1 },
-    lastMsgRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    lastMsg: { fontSize: 14, fontFamily: fontFor(), color: colors.textMuted, flex: 1, lineHeight: 20 },
-    lastMsgBold: { fontWeight: '700', fontFamily: fontFor('700'), color: colors.text },
+    rowFirst: { borderTopWidth: 1, borderTopLeftRadius: radius.md, borderTopRightRadius: radius.md },
+    rowLast: { borderBottomWidth: 1, borderBottomLeftRadius: radius.md, borderBottomRightRadius: radius.md },
+    rowDivider: { borderBottomWidth: 1, borderBottomColor: colors.border },
+    rowActive: { backgroundColor: colors.surfaceAlt },
+    rowBody: { flex: 1, minWidth: 0, gap: 2 },
+    rowHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+    name: { flex: 1, fontSize: 16, fontFamily: fontFor('600'), fontWeight: '600', color: colors.text },
+    nameUnread: { fontFamily: fontFor('800'), fontWeight: '800' },
+    time: { fontSize: 12, fontFamily: fontFor('400'), color: colors.textSecondary, fontVariant: ['tabular-nums'] },
+    timeUnread: { color: colors.primary, fontFamily: fontFor('700'), fontWeight: '700' },
+    productRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+    product: { flex: 1, fontSize: 13, fontFamily: fontFor('400'), color: colors.textSecondary },
+    previewRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+    preview: { flex: 1, fontSize: 14, lineHeight: 20, fontFamily: fontFor('400'), color: colors.textSecondary },
+    previewUnread: { fontFamily: fontFor('700'), fontWeight: '700', color: colors.text },
     badge: {
-        backgroundColor: colors.primary,
-        borderRadius: 12,
-        minWidth: 24,
-        height: 24,
-        justifyContent: 'center',
-        alignItems: 'center',
-        paddingHorizontal: 6,
+        minWidth: 22, height: 22, borderRadius: radius.pill, paddingHorizontal: 6,
+        backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center',
     },
-    badgeText: { color: '#fff', fontSize: 12, fontWeight: '800', fontFamily: fontFor('800') },
-    separator: { height: 1, backgroundColor: colors.border, marginLeft: 82, opacity: 0.6 },
+    badgeText: { fontSize: 12, fontFamily: fontFor('800'), fontWeight: '800', color: colors.textOnDark },
 });

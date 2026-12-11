@@ -1,56 +1,33 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-    View, Text, StyleSheet, FlatList,
-    TextInput, TouchableOpacity, KeyboardAvoidingView,
-    Platform, ActivityIndicator, Image,
-    useWindowDimensions,
+    View, Text, StyleSheet, FlatList, TextInput, Pressable, KeyboardAvoidingView,
+    Platform, ActivityIndicator, Image, useWindowDimensions, ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, Stack, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { getDoc, doc } from 'firebase/firestore';
+import { db } from '@/config/firebase';
 import { colors } from '@/theme/colors';
 import { typography } from '@/theme/typography';
+import { fontFor } from '@/theme/fonts';
+import { focusRing, radius, spacing } from '@/theme/tokens';
 import { useAuth } from '@/context/AuthContext';
 import { UserAvatar } from '@/components/ui/UserAvatar';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { ChatMessage, Chat } from '@/types/chat';
-import {
-    subscribeToMessages,
-    sendMessage,
-    markChatAsRead,
-} from '@/services/chatService';
-import {
-    getDoc,
-    doc,
-} from 'firebase/firestore';
-import { db } from '@/config/firebase';
-import { fontFor } from '@/theme/fonts';
-import { radius } from '@/theme/tokens';
+import { subscribeToMessages, sendMessage, markChatAsRead } from '@/services/chatService';
 import { formatPrice } from '@/utils/text';
 import { formatDayLabel } from '@/utils/date';
 
-/** Format a timestamp for display inside the chat */
+const MAX_LENGTH = 1000;
+const QUICK_REPLIES = ['¿Sigue disponible?', '¿Dónde nos vemos en la escuela?', '¿Aceptas otra oferta?'];
+const webPointer = (Platform.OS === 'web' ? { cursor: 'pointer' } : {}) as ViewStyle;
+
+type Row = ChatMessage | { type: 'header'; date: string; id: string };
+
 function formatMsgTime(iso: string): string {
     return new Date(iso).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
-}
-
-/** Group consecutive messages by sender */
-function isSameSender(a?: ChatMessage, b?: ChatMessage) {
-    return a?.senderId === b?.senderId;
-}
-
-/** Group messages by date */
-function groupMessagesByDate(messages: ChatMessage[]) {
-    const groups: { date: string; messages: ChatMessage[] }[] = [];
-    messages.forEach(msg => {
-        const date = formatDayLabel(new Date(msg.createdAt));
-        const lastGroup = groups[groups.length - 1];
-        if (lastGroup && lastGroup.date === date) {
-            lastGroup.messages.push(msg);
-        } else {
-            groups.push({ date, messages: [msg] });
-        }
-    });
-    return groups;
 }
 
 export default function ChatRoomScreen() {
@@ -64,164 +41,142 @@ export default function ChatRoomScreen() {
     const [messages, setMessages] = useState<ChatMessage[]>([]);
     const [text, setText] = useState('');
     const [sending, setSending] = useState(false);
+    const [sendError, setSendError] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState(false);
+    const [retryKey, setRetryKey] = useState(0);
+    const [inputFocused, setInputFocused] = useState(false);
 
-    const listRef = useRef<FlatList>(null);
     const inputRef = useRef<TextInput>(null);
+    const maxBubbleWidth = Math.min(screenWidth * 0.78, 520);
 
-    // Responsive max bubble width — wider on bigger screens
-    const maxBubbleWidth = Math.min(screenWidth * 0.78, 440);
-
-    // Load chat metadata once
     useEffect(() => {
         if (!chatId) return;
-        getDoc(doc(db, 'chats', chatId)).then(snap => {
-            if (snap.exists()) {
-                const data = snap.data();
-                setChat({ id: snap.id, ...data } as Chat);
-            }
-        });
+        getDoc(doc(db, 'chats', chatId))
+            .then((snap) => { if (snap.exists()) setChat({ id: snap.id, ...snap.data() } as Chat); })
+            .catch(() => { /* la tira del producto es opcional */ });
     }, [chatId]);
 
-    // Real-time message subscription
     useEffect(() => {
         if (!chatId) return;
-        const unsub = subscribeToMessages(chatId, (msgs) => {
+        setLoading(true);
+        setLoadError(false);
+        return subscribeToMessages(chatId, (msgs, hasError) => {
             setMessages(msgs);
+            setLoadError(Boolean(hasError));
             setLoading(false);
         });
-        return unsub;
-    }, [chatId]);
+    }, [chatId, retryKey]);
 
-    // Mark as read when the chat room is open
+    // Marca como leído mientras la conversación está abierta, solo si el último mensaje es de la otra persona
+    const lastMessage = messages[messages.length - 1];
     useEffect(() => {
-        if (chatId) markChatAsRead(chatId).catch(() => { });
-    }, [chatId]);
+        if (chatId && lastMessage && lastMessage.senderId !== user?.id) {
+            markChatAsRead(chatId).catch(() => { });
+        }
+    }, [chatId, lastMessage?.id, user?.id]);
 
-
-    const handleSend = useCallback(async () => {
-        if (!chatId || !user || !text.trim()) return;
+    const handleSend = useCallback(async (override?: string) => {
+        const body = (override ?? text).trim();
+        if (!chatId || !user || !body || sending) return;
         setSending(true);
-        await sendMessage(chatId, user.id, user.displayName, text, user.photoURL);
-        setText('');
+        setSendError(null);
+        const { success, error } = await sendMessage(chatId, user.id, user.displayName, body, user.photoURL);
         setSending(false);
-        inputRef.current?.focus();
-    }, [chatId, user, text]);
+        if (success) {
+            if (override === undefined) setText('');
+            inputRef.current?.focus();
+        } else {
+            // El texto se queda en la caja para reintentar
+            if (override !== undefined) setText(body);
+            setSendError(`${error ?? 'No se pudo enviar.'} Tu mensaje sigue en la caja; inténtalo de nuevo.`);
+        }
+    }, [chatId, user, text, sending]);
 
-    const getOtherUserId = (): string => {
-        if (!chat || !user) return '';
-        return chat.participants.find(p => p !== user.id) ?? '';
-    };
+    const otherId = chat && user ? chat.participants.find((p) => p !== user.id) ?? '' : '';
+    const otherName = chat ? chat.participantsMap[otherId] ?? 'Usuario' : 'Chat';
+    const otherPhoto = chat?.participantsPhotosMap?.[otherId] || null;
 
-    const getOtherName = (): string => {
-        if (!chat || !user) return 'Chat';
-        const otherId = getOtherUserId();
-        return chat.participantsMap[otherId] ?? 'Usuario';
-    };
+    // Lista invertida: lo más nuevo primero, con encabezados de día
+    const rows = useMemo(() => {
+        const out: Row[] = [];
+        let lastDate = '';
+        messages.forEach((m) => {
+            const date = formatDayLabel(new Date(m.createdAt));
+            if (date !== lastDate) {
+                out.push({ type: 'header', date, id: `header-${date}-${m.id}` });
+                lastDate = date;
+            }
+            out.push(m);
+        });
+        return out.reverse();
+    }, [messages]);
+    const indexById = useMemo(() => new Map(messages.map((m, i) => [m.id, i])), [messages]);
 
-    const getOtherPhoto = (): string | null => {
-        if (!chat || !user) return null;
-        const otherId = getOtherUserId();
-        return chat.participantsPhotosMap?.[otherId] || null;
-    };
-
-    // ─── Render a single bubble ──────────────────────────────────────────────
-    const renderMessage = ({ item, index }: { item: ChatMessage; index: number }) => {
+    const renderMessage = (item: ChatMessage) => {
+        const i = indexById.get(item.id) ?? 0;
+        const prev = messages[i - 1];
+        const next = messages[i + 1];
         const isMe = item.senderId === user?.id;
-        // In the inverted list, "previous" visually is actually index+1 and "next" is index-1
-        const prevMsg = messages[index - 1];
-        const nextMsg = messages[index + 1];
-        const isFirstInGroup = !isSameSender(prevMsg, item);
-        const isLastInGroup = !isSameSender(item, nextMsg);
+        const firstInGroup = prev?.senderId !== item.senderId;
+        const lastInGroup = next?.senderId !== item.senderId;
+        const time = formatMsgTime(item.createdAt);
+        const status = isMe ? (item.isRead ? 'Leído' : 'Enviado') : '';
 
         return (
-            <View style={[
-                styles.msgWrapper, 
-                isMe ? styles.msgWrapperMe : styles.msgWrapperOther,
-            ]}>
-                {/* Avatar for others — left side */}
-                {!isMe && (
-                    <View style={styles.bubbleAvatarWrapper}>
-                        {isLastInGroup ? (
-                            <UserAvatar 
-                                userId={item.senderId} 
-                                userName={item.senderName} 
-                                size={30} 
-                                initialPhoto={item.senderPhoto || chat?.participantsPhotosMap?.[item.senderId]} 
+            <View
+                style={[styles.msgRow, isMe ? styles.msgRowMe : styles.msgRowOther, lastInGroup && styles.msgRowGroupEnd]}
+                accessible
+                accessibilityLabel={`${isMe ? 'Tú' : item.senderName}, ${time}: ${item.text}${status ? `. ${status}` : ''}`}
+            >
+                {!isMe ? (
+                    <View style={styles.avatarSlot}>
+                        {lastInGroup ? (
+                            <UserAvatar
+                                userId={item.senderId}
+                                userName={item.senderName}
+                                size={28}
+                                initialPhoto={item.senderPhoto || chat?.participantsPhotosMap?.[item.senderId]}
                             />
-                        ) : (
-                            <View style={{ width: 30 }} />
-                        )}
+                        ) : null}
                     </View>
-                )}
-
-                <View style={{ maxWidth: maxBubbleWidth, flex: 1 }}>
-                    {/* Sender name (only first msg in group & not me) */}
-                    {!isMe && isFirstInGroup && (
-                        <Text style={styles.msgSenderName}>{item.senderName}</Text>
-                    )}
-
-                    <View style={[
-                        styles.bubble,
-                        isMe ? styles.bubbleMe : styles.bubbleOther,
-                        isFirstInGroup && (isMe ? styles.bubbleMeFirst : styles.bubbleOtherFirst),
-                        isLastInGroup && (isMe ? styles.bubbleMeLast : styles.bubbleOtherLast),
-                    ]}>
-                        <Text style={[styles.bubbleText, isMe && styles.bubbleTextMe]}>
-                            {item.text}
-                        </Text>
-                        <View style={styles.bubbleFooter}>
-                            <Text style={[styles.bubbleTime, isMe && styles.bubbleTimeMe]}>
-                                {formatMsgTime(item.createdAt)}
-                            </Text>
-                            {isMe && (
-                                <Ionicons 
-                                    name={item.isRead ? 'checkmark-done' : 'checkmark'} 
-                                    size={14} 
-                                    color={item.isRead ? '#81D4FA' : 'rgba(255,255,255,0.5)'} 
-                                    style={{ marginLeft: 4 }}
-                                />
-                            )}
-                        </View>
+                ) : null}
+                <View style={[
+                    styles.bubble,
+                    { maxWidth: maxBubbleWidth },
+                    isMe ? styles.bubbleMe : styles.bubbleOther,
+                    !firstInGroup && (isMe ? styles.bubbleMeJoinTop : styles.bubbleOtherJoinTop),
+                    !lastInGroup && (isMe ? styles.bubbleMeJoinBottom : styles.bubbleOtherJoinBottom),
+                ]}>
+                    <Text style={[styles.bubbleText, isMe && styles.bubbleTextMe]} selectable>{item.text}</Text>
+                    <View style={styles.bubbleFooter}>
+                        <Text style={[styles.bubbleTime, isMe && styles.bubbleTimeMe]}>{time}</Text>
+                        {isMe ? (
+                            <Ionicons
+                                name={item.isRead ? 'checkmark-done' : 'checkmark'}
+                                size={15}
+                                color={item.isRead ? colors.accent : colors.textOnDark}
+                                style={{ marginLeft: 4, opacity: item.isRead ? 1 : 0.8 }}
+                            />
+                        ) : null}
                     </View>
                 </View>
             </View>
         );
     };
 
-    // ─── Build INVERTED flat data (newest first for inverted FlatList) ────────
-    const flatData = React.useMemo(() => {
-        const groups = groupMessagesByDate(messages);
-        const flattened: (ChatMessage | { type: 'header'; date: string; id: string })[] = [];
-        groups.forEach(g => {
-            flattened.push({ type: 'header', date: g.date, id: `header-${g.date}` });
-            flattened.push(...g.messages);
-        });
-        // Reverse so newest messages come first — FlatList inverted will flip it visually
-        return flattened.reverse();
-    }, [messages]);
+    const canSend = text.trim().length > 0 && !sending;
+    const nearLimit = text.length > MAX_LENGTH - 100;
 
     return (
         <>
             <Stack.Screen
                 options={{
                     headerTitle: () => (
-                        <TouchableOpacity 
-                            style={styles.headerTitleRow}
-                            activeOpacity={0.7}
-                        >
-                            <UserAvatar 
-                                userId={getOtherUserId()} 
-                                userName={getOtherName()} 
-                                size={34} 
-                                initialPhoto={getOtherPhoto()} 
-                            />
-                            <View>
-                                <Text style={styles.headerName}>
-                                    {getOtherName()}
-                                </Text>
-                            </View>
-                        </TouchableOpacity>
+                        <View style={styles.headerTitleRow}>
+                            <UserAvatar userId={otherId} userName={otherName} size={32} initialPhoto={otherPhoto} />
+                            <Text style={styles.headerName} numberOfLines={1} accessibilityRole="header">{otherName}</Text>
+                        </View>
                     ),
                     headerTintColor: colors.primary,
                 }}
@@ -232,356 +187,229 @@ export default function ChatRoomScreen() {
                 behavior={Platform.OS === 'ios' ? 'padding' : undefined}
                 keyboardVerticalOffset={Platform.OS === 'ios' ? 88 : 0}
             >
-                {/* Product info strip */}
-                {chat && (
-                    <TouchableOpacity 
-                        style={styles.productStrip}
+                {chat ? (
+                    <Pressable
                         onPress={() => router.push(`/products/${chat.productId}`)}
-                        activeOpacity={0.7}
                         accessibilityRole="link"
                         accessibilityLabel={`Ver producto: ${chat.productTitle}, ${formatPrice(chat.productPrice)}`}
+                        style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [styles.productStrip, (pressed || hovered) && styles.productStripActive, webPointer]}
                     >
-                        {chat.productImage ? (
-                            <Image 
-                                source={{ uri: chat.productImage }} 
-                                style={styles.productStripThumb} 
-                            />
-                        ) : (
-                            <View style={[styles.productStripThumb, styles.productStripThumbFallback]}>
-                                <Ionicons name="cube-outline" size={18} color={colors.textMuted} />
+                        <View style={styles.column}>
+                            <View style={styles.productStripInner}>
+                                {chat.productImage ? (
+                                    <Image source={{ uri: chat.productImage }} style={styles.thumb} />
+                                ) : (
+                                    <View style={[styles.thumb, styles.thumbFallback]}>
+                                        <Ionicons name="cube-outline" size={18} color={colors.textSecondary} />
+                                    </View>
+                                )}
+                                <View style={{ flex: 1, minWidth: 0 }}>
+                                    <Text style={styles.productTitle} numberOfLines={1}>{chat.productTitle}</Text>
+                                    <Text style={styles.productPrice}>{formatPrice(chat.productPrice)}</Text>
+                                </View>
+                                <View style={styles.viewProduct}>
+                                    <Text style={styles.viewProductText}>Ver producto</Text>
+                                    <Ionicons name="chevron-forward" size={14} color={colors.primary} />
+                                </View>
                             </View>
-                        )}
-                        <View style={{ flex: 1 }}>
-                            <Text style={styles.productStripText} numberOfLines={1}>
-                                {chat.productTitle}
-                            </Text>
-                            <Text style={styles.productStripPrice}>{formatPrice(chat.productPrice)}</Text>
                         </View>
-                        <View style={styles.viewProductBtn}>
-                            <Text style={styles.viewProductText}>Ver producto</Text>
-                            <Ionicons name="chevron-forward" size={14} color={colors.primary} />
-                        </View>
-                    </TouchableOpacity>
-                )}
+                    </Pressable>
+                ) : null}
 
-                {/* Message list */}
                 {loading ? (
-                    <View style={styles.center}>
+                    <View style={styles.center} accessibilityLabel="Cargando mensajes" accessibilityLiveRegion="polite">
                         <ActivityIndicator color={colors.primary} size="large" />
-                        <Text style={styles.loadingText}>Cargando mensajes…</Text>
                     </View>
+                ) : loadError ? (
+                    <EmptyState
+                        tone="error"
+                        icon="cloud-offline-outline"
+                        title="No pudimos cargar los mensajes"
+                        body="Revisa tu conexión e inténtalo de nuevo."
+                        actionLabel="Intentar de nuevo"
+                        onAction={() => setRetryKey((k) => k + 1)}
+                    />
                 ) : messages.length === 0 ? (
                     <View style={styles.center}>
-                        <View style={styles.emptyIconWrap}>
-                            <Ionicons name="chatbubble-ellipses-outline" size={52} color={colors.primary} />
+                        <EmptyState
+                            icon="chatbubble-ellipses-outline"
+                            title="Empieza la conversación"
+                            body="Pregunta por el producto o propón un lugar de la escuela para verse."
+                        />
+                        <View style={styles.quickReplies}>
+                            {QUICK_REPLIES.map((q) => (
+                                <Pressable
+                                    key={q}
+                                    onPress={() => handleSend(q)}
+                                    accessibilityRole="button"
+                                    accessibilityLabel={`Enviar: ${q}`}
+                                    style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [styles.quickReply, (pressed || hovered) && styles.quickReplyActive, webPointer]}
+                                >
+                                    <Text style={styles.quickReplyText}>{q}</Text>
+                                </Pressable>
+                            ))}
                         </View>
-                        <Text style={styles.emptyTitle}>Todavía no hay mensajes</Text>
-                        <Text style={styles.emptyText}>
-                            Pregunta por el producto o propón dónde verse en la escuela.
-                        </Text>
                     </View>
                 ) : (
                     <FlatList
-                        ref={listRef}
-                        data={flatData}
+                        data={rows}
                         inverted
-                        keyExtractor={m => m.id}
-                        renderItem={({ item, index }) => {
-                            if ('type' in item && item.type === 'header') {
-                                return (
-                                    <View style={styles.dateHeader}>
-                                        <View style={styles.datePill}>
-                                            <Text style={styles.dateHeaderText}>{item.date}</Text>
-                                        </View>
-                                    </View>
-                                );
-                            }
-                            // Find original index in messages array for grouping logic
-                            const msgIndex = messages.findIndex(m => m.id === item.id);
-                            return renderMessage({ item: item as ChatMessage, index: msgIndex });
-                        }}
+                        keyExtractor={(m) => m.id}
+                        renderItem={({ item }) =>
+                            'type' in item ? (
+                                <View style={styles.dateHeader}>
+                                    <Text style={styles.dateHeaderText} accessibilityRole="header">{item.date}</Text>
+                                </View>
+                            ) : renderMessage(item)
+                        }
                         contentContainerStyle={styles.messageList}
                         showsVerticalScrollIndicator={false}
+                        keyboardShouldPersistTaps="handled"
                     />
                 )}
 
-                {/* Input bar */}
-                <View style={[
-                    styles.inputBar, 
-                    { paddingBottom: Math.max(insets.bottom, Platform.OS === 'web' ? 20 : 12) }
-                ]}>
-                    <View style={styles.inputWrapper}>
-                        <TextInput
-                            ref={inputRef}
-                            style={styles.textInput}
-                            value={text}
-                            onChangeText={setText}
-                            placeholder="Escribe un mensaje"
-                            placeholderTextColor={colors.placeholder}
-                            accessibilityLabel="Mensaje"
-                            multiline
-                            maxLength={1000}
-                            returnKeyType="send"
-                            blurOnSubmit={false}
-                            onSubmitEditing={handleSend}
-                        />
+                {/* Caja de mensaje */}
+                <View style={[styles.inputBar, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
+                    <View style={styles.column}>
+                        {sendError ? (
+                            <View style={styles.sendError} accessibilityRole="alert" accessibilityLiveRegion="assertive">
+                                <Ionicons name="alert-circle" size={16} color={colors.error} />
+                                <Text style={styles.sendErrorText}>{sendError}</Text>
+                            </View>
+                        ) : null}
+                        <View style={styles.inputRow}>
+                            <View style={[styles.inputWrapper, inputFocused && styles.inputWrapperFocused]}>
+                                <TextInput
+                                    ref={inputRef}
+                                    style={styles.textInput}
+                                    value={text}
+                                    onChangeText={(t) => { setText(t); if (sendError) setSendError(null); }}
+                                    onFocus={() => setInputFocused(true)}
+                                    onBlur={() => setInputFocused(false)}
+                                    placeholder="Escribe un mensaje"
+                                    placeholderTextColor={colors.placeholder}
+                                    accessibilityLabel="Mensaje"
+                                    multiline
+                                    maxLength={MAX_LENGTH}
+                                    blurOnSubmit={false}
+                                    // En web, Enter envía y Mayús+Enter hace salto de línea
+                                    onKeyPress={(e: any) => {
+                                        if (Platform.OS === 'web' && e.nativeEvent.key === 'Enter' && !e.nativeEvent.shiftKey) {
+                                            e.preventDefault?.();
+                                            handleSend();
+                                        }
+                                    }}
+                                />
+                            </View>
+                            <Pressable
+                                onPress={() => handleSend()}
+                                disabled={!canSend}
+                                accessibilityRole="button"
+                                accessibilityLabel="Enviar mensaje"
+                                accessibilityState={{ disabled: !canSend, busy: sending }}
+                                style={({ pressed, hovered, focused }: { pressed: boolean; hovered?: boolean; focused?: boolean }) => [
+                                    styles.sendBtn,
+                                    canSend && (pressed || hovered) && styles.sendBtnActive,
+                                    !canSend && styles.sendBtnDisabled,
+                                    focused && focusRing,
+                                    webPointer,
+                                ]}
+                            >
+                                {sending
+                                    ? <ActivityIndicator size="small" color={colors.textOnDark} />
+                                    : <Ionicons name="send" size={20} color={canSend ? colors.textOnDark : colors.textSecondary} />}
+                            </Pressable>
+                        </View>
+                        {nearLimit ? (
+                            <Text style={styles.counter} accessibilityLiveRegion="polite">{text.length}/{MAX_LENGTH}</Text>
+                        ) : null}
                     </View>
-                    <TouchableOpacity
-                        style={[styles.sendBtn, (!text.trim() || sending) && styles.sendBtnDisabled]}
-                        onPress={handleSend}
-                        disabled={!text.trim() || sending}
-                        activeOpacity={0.7}
-                        accessibilityRole="button"
-                        accessibilityLabel="Enviar mensaje"
-                        accessibilityState={{ disabled: !text.trim() || sending, busy: sending }}
-                    >
-                        {sending
-                            ? <ActivityIndicator size="small" color="#fff" />
-                            : <Ionicons name="send" size={20} color="#fff" />
-                        }
-                    </TouchableOpacity>
                 </View>
             </KeyboardAvoidingView>
         </>
     );
 }
 
+const BUBBLE_R = 18;
+const JOIN_R = 6;
+
 const styles = StyleSheet.create({
-    root: { flex: 1, backgroundColor: colors.backgroundAlt },
-    center: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12, paddingHorizontal: 40 },
-    
-    loadingText: { ...typography.presets.caption, color: colors.textMuted, marginTop: 4 },
-    emptyIconWrap: {
-        width: 80,
-        height: 80,
-        borderRadius: 40,
-        backgroundColor: colors.primary + '12',
-        justifyContent: 'center',
-        alignItems: 'center',
-        marginBottom: 8,
-    },
-    emptyTitle: { 
-        ...typography.presets.sectionTitle, 
-        color: colors.text, 
-        fontSize: 18,
-    },
-    emptyText: { 
-        ...typography.presets.body, 
-        color: colors.textMuted, 
-        textAlign: 'center',
-        lineHeight: 22,
-    },
+    root: { flex: 1, backgroundColor: colors.background },
+    center: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: spacing.lg },
+    column: { width: '100%', maxWidth: 820, alignSelf: 'center' },
 
-    // ─── Header ──────────────────────────────────────────────────────────
-    headerTitleRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 10,
-        flex: 1,
-    },
-    headerName: {
-        color: colors.text,
-        fontSize: 16,
-        fontFamily: fontFor('700'),
-    },
+    headerTitleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, maxWidth: 260 },
+    headerName: { flexShrink: 1, color: colors.text, fontSize: 16, fontFamily: fontFor('700'), fontWeight: '700' },
 
-    // ─── Product strip ───────────────────────────────────────────────────
     productStrip: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 12,
-        backgroundColor: colors.surface,
-        paddingHorizontal: 16,
-        paddingVertical: 10,
-        borderBottomWidth: 1,
-        borderBottomColor: colors.border,
+        backgroundColor: colors.surface, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm,
+        borderBottomWidth: 1, borderBottomColor: colors.border,
     },
-    productStripThumb: {
-        width: 44,
-        height: 44,
-        borderRadius: 10,
-        backgroundColor: colors.backgroundAlt,
+    productStripActive: { backgroundColor: colors.surfaceAlt },
+    productStripInner: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+    thumb: { width: 44, height: 44, borderRadius: radius.sm, backgroundColor: colors.backgroundAlt },
+    thumbFallback: { justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: colors.border },
+    productTitle: { fontSize: 14, fontFamily: fontFor('700'), fontWeight: '700', color: colors.text },
+    productPrice: { fontSize: 13, fontFamily: fontFor('700'), fontWeight: '700', color: colors.primary, marginTop: 1, fontVariant: ['tabular-nums'] },
+    viewProduct: {
+        flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 36, paddingHorizontal: spacing.md,
+        borderRadius: radius.pill, backgroundColor: colors.primaryTint,
     },
-    productStripThumbFallback: {
-        justifyContent: 'center',
-        alignItems: 'center',
-        borderWidth: 1,
-        borderColor: colors.border,
-    },
-    productStripText: {
-        fontSize: 14,
-        fontWeight: '700',
-        fontFamily: fontFor('700'),
-        color: colors.text,
-    },
-    productStripPrice: {
-        fontSize: 13,
-        fontWeight: '700',
-        fontFamily: fontFor('700'),
-        color: colors.primary,
-        marginTop: 1,
-    },
-    viewProductBtn: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 4,
-        paddingHorizontal: 14,
-        paddingVertical: 8,
-        borderRadius: 20,
-        backgroundColor: colors.primary + '10',
-    },
-    viewProductText: {
-        fontSize: 12,
-        fontWeight: '700',
-        fontFamily: fontFor('700'),
-        color: colors.primary,
-    },
+    viewProductText: { fontSize: 13, fontFamily: fontFor('700'), fontWeight: '700', color: colors.primary },
 
-    // ─── Date headers ─────────────────────────────────────────────────────
-    dateHeader: {
-        alignItems: 'center',
-        marginVertical: 16,
+    quickReplies: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: spacing.sm, maxWidth: 480, marginTop: -spacing.lg },
+    quickReply: {
+        minHeight: 40, paddingHorizontal: spacing.md, borderRadius: radius.pill, justifyContent: 'center',
+        borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.surface,
     },
-    datePill: {
-        backgroundColor: colors.surface,
-        paddingHorizontal: 14,
-        paddingVertical: 6,
-        borderRadius: 20,
-        borderWidth: 1,
-        borderColor: colors.border,
-        ...Platform.select({
-            android: { elevation: 1 },
-            ios: {
-                shadowColor: '#000',
-                shadowOffset: { width: 0, height: 1 },
-                shadowOpacity: 0.04,
-                shadowRadius: 3,
-            },
-        }),
-    },
-    dateHeaderText: {
-        fontSize: 13,
-        fontFamily: fontFor('600'),
-        color: colors.textSecondary,
-    },
+    quickReplyActive: { backgroundColor: colors.primaryTint, borderColor: colors.primary },
+    quickReplyText: { fontSize: 14, fontFamily: fontFor('600'), fontWeight: '600', color: colors.primary },
 
-    // ─── Messages ─────────────────────────────────────────────────────────
-    messageList: { 
-        padding: 14,
-        paddingBottom: 20, 
-    },
-    msgWrapper: { 
-        marginVertical: 1.5,
-        flexDirection: 'row',
-        alignItems: 'flex-end',
-    },
-    msgWrapperMe: { 
-        justifyContent: 'flex-end',
-    },
-    msgWrapperOther: { 
-        justifyContent: 'flex-start',
-    },
+    dateHeader: { alignItems: 'center', marginVertical: spacing.lg },
+    dateHeaderText: { fontSize: 13, fontFamily: fontFor('600'), fontWeight: '600', color: colors.textSecondary },
 
-    msgSenderName: {
-        fontSize: 12,
-        fontWeight: '700',
-        fontFamily: fontFor('700'),
-        color: colors.textSecondary,
-        marginBottom: 3,
-        marginLeft: 4,
-    },
+    messageList: { paddingHorizontal: spacing.md, paddingVertical: spacing.md, width: '100%', maxWidth: 820, alignSelf: 'center' },
+    msgRow: { flexDirection: 'row', alignItems: 'flex-end', marginVertical: 1 },
+    msgRowGroupEnd: { marginBottom: spacing.sm },
+    msgRowMe: { justifyContent: 'flex-end' },
+    msgRowOther: { justifyContent: 'flex-start' },
+    avatarSlot: { width: 28, marginRight: spacing.sm },
 
-    bubble: {
-        borderRadius: 20,
-        paddingHorizontal: 14,
-        paddingVertical: 10,
-        ...Platform.select({
-            android: { elevation: 1 },
-            ios: {
-                shadowColor: '#000',
-                shadowOffset: { width: 0, height: 1 },
-                shadowOpacity: 0.06,
-                shadowRadius: 3,
-            },
-        }),
-    },
-    bubbleMe: {
-        backgroundColor: colors.primary,
-        borderBottomRightRadius: 6,
-        marginLeft: 48,
-    },
-    bubbleMeFirst: { borderTopRightRadius: 20 },
-    bubbleMeLast: { borderBottomRightRadius: 20 },
-    bubbleOther: {
-        backgroundColor: colors.surface,
-        borderBottomLeftRadius: 6,
-    },
-    bubbleOtherFirst: { borderTopLeftRadius: 20 },
-    bubbleOtherLast: { borderBottomLeftRadius: 20 },
+    bubble: { borderRadius: BUBBLE_R, paddingHorizontal: 14, paddingVertical: spacing.sm },
+    bubbleMe: { backgroundColor: colors.primary, marginLeft: 48 },
+    bubbleOther: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, marginRight: 48 },
+    bubbleMeJoinTop: { borderTopRightRadius: JOIN_R },
+    bubbleMeJoinBottom: { borderBottomRightRadius: JOIN_R },
+    bubbleOtherJoinTop: { borderTopLeftRadius: JOIN_R },
+    bubbleOtherJoinBottom: { borderBottomLeftRadius: JOIN_R },
+    bubbleText: { fontSize: 16, lineHeight: 22, fontFamily: fontFor('400'), color: colors.text },
+    bubbleTextMe: { color: colors.textOnDark },
+    bubbleFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', marginTop: 2 },
+    bubbleTime: { fontSize: 12, fontFamily: fontFor('400'), color: colors.textSecondary, fontVariant: ['tabular-nums'] },
+    bubbleTimeMe: { color: colors.textOnDark, opacity: 0.85 },
 
-    bubbleText: {
-        fontSize: 15,
-        fontFamily: fontFor(),
-        color: colors.text,
-        lineHeight: 22,
-    },
-    bubbleTextMe: { color: '#fff' },
-
-    bubbleFooter: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'flex-end',
-        marginTop: 4,
-    },
-    bubbleTime: {
-        fontSize: 12,
-        fontFamily: fontFor(),
-        color: colors.textMuted,
-    },
-    bubbleTimeMe: { color: 'rgba(255,255,255,0.55)' },
-
-    bubbleAvatarWrapper: {
-        width: 30,
-        marginRight: 8,
-        justifyContent: 'flex-end',
-    },
-
-    // ─── Input bar ────────────────────────────────────────────────────────
     inputBar: {
-        flexDirection: 'row',
-        alignItems: 'flex-end',
-        gap: 10,
-        paddingHorizontal: 12,
-        paddingTop: 10,
-        backgroundColor: colors.surface,
-        borderTopWidth: 1,
-        borderTopColor: colors.border,
+        paddingHorizontal: spacing.md, paddingTop: spacing.sm,
+        backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border,
     },
+    inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm },
     inputWrapper: {
-        flex: 1,
-        backgroundColor: colors.surface,
-        borderRadius: radius.lg,
-        borderWidth: 1,
-        borderColor: colors.borderStrong,
+        flex: 1, backgroundColor: colors.inputBg, borderRadius: 24,
+        borderWidth: 1, borderColor: colors.borderStrong,
     },
+    inputWrapperFocused: { borderColor: colors.borderFocus, borderWidth: 2, margin: -1 },
     textInput: {
-        paddingHorizontal: 16,
-        paddingVertical: Platform.OS === 'android' ? 10 : 12,
-        maxHeight: 120,
-        fontSize: 16,
-        fontFamily: fontFor(),
-        color: colors.text,
-        lineHeight: 22,
+        paddingHorizontal: spacing.lg, paddingVertical: Platform.OS === 'android' ? 10 : 12,
+        minHeight: 46, maxHeight: 140, fontSize: 16, lineHeight: 22, fontFamily: fontFor('400'), color: colors.text,
         ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null),
     },
     sendBtn: {
-        width: 46,
-        height: 46,
-        borderRadius: radius.pill,
-        backgroundColor: colors.primary,
-        justifyContent: 'center',
-        alignItems: 'center',
-        marginBottom: Platform.OS === 'android' ? 2 : 0,
+        width: 46, height: 46, borderRadius: radius.pill, backgroundColor: colors.primary,
+        justifyContent: 'center', alignItems: 'center',
     },
-    sendBtnDisabled: { opacity: 0.35 },
+    sendBtnActive: { backgroundColor: colors.primaryLight },
+    sendBtnDisabled: { backgroundColor: colors.backgroundAlt },
+    counter: { ...typography.presets.caption, color: colors.textSecondary, textAlign: 'right', marginTop: 4 },
+    sendError: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.xs, marginBottom: spacing.sm },
+    sendErrorText: { ...typography.presets.caption, color: colors.error, flex: 1 },
 });

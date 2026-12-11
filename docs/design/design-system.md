@@ -57,6 +57,7 @@ Archivo 400 / 500 / 600 / 700 / 800. **En nativo, cada peso es una familia disti
 - `elevation.flat`: borde de 1px `border`. Es la elevación por defecto.
 - `elevation.floating`: una sombra amplia y suave, solo para capas glass.
 - `GlassSurface` (`src/components/ui/GlassSurface.tsx`) usa la técnica de cada plataforma: `backdrop-filter` en web (con fondo casi opaco si el navegador no lo soporta), `BlurView` en iOS y fondo al 94 % en Android, donde el blur es costoso.
+- Hojas y diálogos sobre el fondo oscurecido (`colors.overlay`) usan `GlassSurface opaque`: el cristal al 62 % sobre un fondo oscuro se ve gris y baja el contraste del texto.
 
 ### Movimiento
 
@@ -75,6 +76,9 @@ Archivo 400 / 500 / 600 / 700 / 800. **En nativo, cada peso es una familia disti
 | `ProductForm` | por campo: focus, error al salir del campo; resumen de errores al enviar; error del servidor conserva lo escrito | compartido por Publicar y Editar; validación pura en `utils/productForm.ts` (con pruebas) |
 | `SegmentedControl` | default, hover, seleccionado, focus | pestañas cortas dentro de una pantalla (`role=tab`); `stretch` en móvil |
 | `EmptyState` | neutral, error | qué pasa, por qué y la siguiente acción |
+| `AuthShell` (+ `AuthError`, `AuthLink`) | — | estructura de login, registro, registro con invitación y acceso de administración: marca, tarjeta plana, nota al pie, "Volver" opcional |
+| `useGoogleSignIn` | disponible, no disponible (Expo Go o sin client ID), ocupado, error | popup de Firebase en web; `expo-auth-session` en nativo; `unavailableReason` para explicar por qué no aparece el botón |
+| `ReviewModal` | estrellas como `radiogroup`, comentario opcional, error al enviar conserva lo escrito | hoja `GlassSurface opaque` |
 
 ### Behaves → componente (UI UX Behaves)
 
@@ -90,7 +94,10 @@ Archivo 400 / 500 / 600 / 700 / 800. **En nativo, cada peso es una familia disti
 | `field.focus` | borde `borderFocus` + halo `focusRing` |
 | `action.processing` | `AppButton loading` (spinner + texto, `busy`) |
 | `action.destructive` | `showConfirm` con verbo explícito ("Cerrar sesión", "Eliminar") |
-| `feedback.transient` | `useToast()` |
+| `feedback.transient` | `useToast()` (éxito de guardar, vender, reportar, calificar; errores de acciones sin formulario) |
+| `dialog.open` | `Modal` + hoja `GlassSurface opaque`; en web el `Modal` recibe `aria-label` con el título (si no, el diálogo queda sin nombre); el fondo cierra pero no es focuseable; Escape cierra |
+| `choice.single` | `accessibilityRole="radio"` + `aria-checked` explícito dentro de un `radiogroup` con nombre (categorías, condición, motivo de reporte, estrellas) |
+| `list.unread` | negritas + contador + "N sin leer" en la etiqueta; solo quien recibe limpia el contador |
 
 ## Plantillas de pantalla
 
@@ -99,6 +106,8 @@ Archivo 400 / 500 / 600 / 700 / 800. **En nativo, cada peso es una familia disti
 - **Pantallas de pila:** dejan `useBottomSpace()` al final del scroll para no quedar bajo el indicador de inicio (Android edge-to-edge, iPhone, PWA).
 - **Áreas seguras:** se usan siempre los insets reales de `react-native-safe-area-context` (en web salen de `env(safe-area-inset-*)` gracias a `viewport-fit=cover`). La barra de estado es oscura sobre blanco en todas las plataformas: `StatusBar style="dark"`, `theme-color` blanco y, en la PWA de iOS, `apple-mobile-web-app-status-bar-style: default` (el sistema dibuja la barra y el contenido empieza debajo, nada queda tapado por la isla dinámica). Por eso los encabezados son blancos, incluida la cabecera de Inicio. No se fuerzan valores fijos (antes 59/34 px).
 - **Acción principal en móvil:** si la acción principal de una pantalla quedaría bajo el pliegue, va en una barra fija de cristal (ver detalle de producto).
+- **Acceso (sin sesión):** `AuthShell`; validación al salir del campo, resumen arriba al enviar y foco en el primer campo con error.
+- **Detalle con acciones de dueño:** acción principal en `primary`, editar en `secondary` y eliminar en `danger`, con confirmación que nombra lo que se pierde.
 - **Ancho máximo:** `layout.maxContentWidth` (1200) para listas y `maxFormWidth` (560) para formularios y hojas.
 
 ## Texto
