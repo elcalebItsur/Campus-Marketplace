@@ -12,3 +12,13 @@ export function formatDayLabel(d: Date, today: Date = new Date()): string {
     });
     return label.charAt(0).toUpperCase() + label.slice(1);
 }
+
+/** "Ahora", "Hace 5 min", "Hace 3 h" o la hora ("14:05") si fue hace más de un día. */
+export function formatRelativeTime(d: Date, now: Date = new Date()): string {
+    const diffMin = Math.floor((now.getTime() - d.getTime()) / 60_000);
+    if (diffMin < 1) return 'Ahora';
+    if (diffMin < 60) return `Hace ${diffMin} min`;
+    const diffH = Math.floor(diffMin / 60);
+    if (diffH < 24) return `Hace ${diffH} h`;
+    return d.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
+}

@@ -1,197 +1,219 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import {
-    View, Text, StyleSheet, ScrollView,
-    TouchableOpacity, ActivityIndicator, RefreshControl,
-} from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, RefreshControl, Platform, ViewStyle, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/context/AuthContext';
 import { colors } from '@/theme/colors';
 import { typography } from '@/theme/typography';
-import { getAdminStats, AdminStats } from '@/services/adminService';
 import { fontFor } from '@/theme/fonts';
+import { focusRing, layout, radius, spacing } from '@/theme/tokens';
+import { getAdminStats, AdminStats } from '@/services/adminService';
+import { EmptyState } from '@/components/ui/EmptyState';
 
-interface StatCardProps {
-    icon: keyof typeof Ionicons.glyphMap;
-    label: string;
-    value: number | string;
-    tint?: string;
-    onPress?: () => void;
-}
+type IconName = keyof typeof Ionicons.glyphMap;
 
-function StatCard({ icon, label, value, tint = colors.primary, onPress }: StatCardProps) {
-    const Wrapper = onPress ? TouchableOpacity : View;
-    return (
-        <Wrapper style={[styles.statCard, { borderLeftColor: tint }]} onPress={onPress} activeOpacity={0.8}>
-            <View style={[styles.statIcon, { backgroundColor: tint + '20' }]}>
-                <Ionicons name={icon} size={24} color={tint} />
-            </View>
-            <View style={styles.statInfo}>
-                <Text style={styles.statValue}>{value}</Text>
-                <Text style={styles.statLabel}>{label}</Text>
-            </View>
-            {onPress && <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />}
-        </Wrapper>
-    );
-}
-
-export function AdminDashboardView() {
-    const { user } = useAuth();
+/**
+ * Panel de administración de la escuela: primero lo que requiere acción (reportes, externos),
+ * luego las cifras generales. Se usa en Inicio (admins) y en /admin/dashboard.
+ */
+export function AdminDashboardView({ bottomSpace = spacing.xxl }: { bottomSpace?: number }) {
+    const { user, school } = useAuth();
     const router = useRouter();
+    const { width } = useWindowDimensions();
     const [stats, setStats] = useState<AdminStats | null>(null);
-    const [loading, setLoading] = useState(true);
+    const [status, setStatus] = useState<'loading' | 'error' | 'ready'>('loading');
     const [refreshing, setRefreshing] = useState(false);
+    const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
 
     const schoolId = user?.schoolId;
-    const loadStats = useCallback(async () => {
+    const load = useCallback(async () => {
         if (!schoolId) return;
         const s = await getAdminStats(schoolId);
-        setStats(s);
+        if (s) {
+            setStats(s);
+            setUpdatedAt(new Date());
+            setStatus('ready');
+        } else {
+            setStatus('error');
+        }
     }, [schoolId]);
 
     useEffect(() => {
-        loadStats().finally(() => setLoading(false));
-    }, [loadStats]);
+        load();
+    }, [load]);
 
     const onRefresh = async () => {
         setRefreshing(true);
-        await loadStats();
+        await load();
         setRefreshing(false);
     };
 
     if (!user) return null;
 
+    const kpiColumns = width >= 900 ? 4 : 2;
+    const completion = stats && stats.totalTransactions > 0
+        ? Math.round((stats.completedTransactions / stats.totalTransactions) * 100)
+        : null;
+    const pendingTotal = (stats?.pendingReports ?? 0) + (stats?.pendingExternals ?? 0);
+
     return (
         <ScrollView
             style={styles.root}
-            contentContainerStyle={styles.content}
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} />}
-            showsVerticalScrollIndicator={false}
+            contentContainerStyle={[styles.content, { paddingBottom: bottomSpace }]}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} />}
         >
-            {/* Header */}
-            <View style={styles.header}>
-                <View style={[styles.headerIcon, { backgroundColor: colors.warning + '20' }]}>
-                    <Ionicons name="shield-checkmark" size={32} color={colors.warning} />
+            <View style={styles.container}>
+                <View style={styles.header}>
+                    <Text style={styles.title} accessibilityRole="header">
+                        Administración{school?.shortName ? ` · ${school.shortName}` : ''}
+                    </Text>
+                    <Text style={styles.subtitle}>
+                        {updatedAt
+                            ? `Actualizado a las ${updatedAt.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}`
+                            : 'Resumen de tu escuela'}
+                    </Text>
                 </View>
-                <Text style={styles.headerTitle}>Panel de Administrador</Text>
-                <Text style={styles.headerSub}>Bienvenido, {user.displayName}</Text>
+
+                {status === 'loading' ? (
+                    <ActivityIndicator size="large" color={colors.primary} style={{ marginTop: spacing.xxl }} accessibilityLabel="Cargando panel" />
+                ) : status === 'error' || !stats ? (
+                    <EmptyState
+                        tone="error"
+                        icon="cloud-offline-outline"
+                        title="No pudimos cargar las cifras"
+                        body="Revisa tu conexión. Las cifras no se muestran para no confundirte con datos viejos."
+                        actionLabel="Intentar de nuevo"
+                        onAction={() => { setStatus('loading'); load(); }}
+                    />
+                ) : (
+                    <>
+                        <Text style={styles.sectionTitle} accessibilityRole="header">
+                            {pendingTotal > 0 ? 'Necesita tu atención' : 'Todo al día'}
+                        </Text>
+                        <View style={styles.list}>
+                            <TaskRow
+                                icon="flag-outline"
+                                title="Reportes"
+                                detail={stats.pendingReports > 0
+                                    ? `${stats.pendingReports} ${stats.pendingReports === 1 ? 'pendiente' : 'pendientes'} de revisar`
+                                    : 'Sin reportes pendientes'}
+                                count={stats.pendingReports}
+                                onPress={() => router.push('/admin/reports')}
+                            />
+                            <TaskRow
+                                icon="person-add-outline"
+                                title="Personas externas"
+                                detail={stats.pendingExternals > 0
+                                    ? `${stats.pendingExternals} ${stats.pendingExternals === 1 ? 'solicitud' : 'solicitudes'} por aprobar`
+                                    : 'Sin solicitudes por aprobar'}
+                                count={stats.pendingExternals}
+                                onPress={() => router.push('/admin/externals')}
+                            />
+                            <TaskRow
+                                icon="mail-outline"
+                                title="Invitar a una persona externa"
+                                detail="Genera un código de un solo uso"
+                                onPress={() => router.push('/invitations')}
+                                last
+                            />
+                        </View>
+
+                        <Text style={styles.sectionTitle} accessibilityRole="header">Cifras de la escuela</Text>
+                        <View style={styles.kpis}>
+                            <Kpi columns={kpiColumns} icon="people-outline" label="Personas registradas" value={stats.totalUsers} />
+                            <Kpi columns={kpiColumns} icon="pricetags-outline" label="Productos activos" value={stats.activeProducts} />
+                            <Kpi columns={kpiColumns} icon="swap-horizontal-outline" label="Ventas registradas" value={stats.totalTransactions} />
+                            <Kpi
+                                columns={kpiColumns}
+                                icon="checkmark-done-outline"
+                                label="Ventas completadas"
+                                value={stats.completedTransactions}
+                                context={completion !== null ? `${completion}% del total` : undefined}
+                            />
+                        </View>
+                    </>
+                )}
             </View>
-
-            {loading ? (
-                <ActivityIndicator size="large" color={colors.primary} style={{ marginTop: 40 }} />
-            ) : (
-                <>
-                    {/* Stats Grid */}
-                    <Text style={styles.sectionTitle}>Estadísticas del Sistema</Text>
-
-                    <StatCard
-                        icon="people-outline"
-                        label="Usuarios registrados"
-                        value={stats?.totalUsers ?? 0}
-                        tint={colors.primary}
-                    />
-                    <StatCard
-                        icon="cube-outline"
-                        label="Productos activos"
-                        value={stats?.activeProducts ?? 0}
-                        tint={colors.success}
-                    />
-                    <StatCard
-                        icon="flag-outline"
-                        label="Reportes pendientes"
-                        value={stats?.pendingReports ?? 0}
-                        tint={stats?.pendingReports ? colors.error : colors.textMuted}
-                        onPress={() => router.push('/admin/reports')}
-                    />
-                    <StatCard
-                        icon="swap-horizontal-outline"
-                        label="Transacciones totales"
-                        value={stats?.totalTransactions ?? 0}
-                        tint={colors.accent}
-                    />
-                    <StatCard
-                        icon="checkmark-circle-outline"
-                        label="Transacciones completadas"
-                        value={stats?.completedTransactions ?? 0}
-                        tint={colors.success}
-                    />
-
-                    {/* Quick actions */}
-                    <Text style={styles.sectionTitle}>Acciones Rápidas</Text>
-
-                    <TouchableOpacity
-                        style={styles.actionBtn}
-                        onPress={() => router.push('/admin/reports')}
-                        activeOpacity={0.8}
-                    >
-                        <Ionicons name="flag" size={20} color="#fff" />
-                        <Text style={styles.actionBtnText}>Gestionar Reportes</Text>
-                        {(stats?.pendingReports ?? 0) > 0 && (
-                            <View style={styles.actionBadge}>
-                                <Text style={styles.actionBadgeText}>{stats!.pendingReports}</Text>
-                            </View>
-                        )}
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                        style={styles.actionBtn}
-                        onPress={() => router.push('/admin/externals')}
-                        activeOpacity={0.8}
-                    >
-                        <Ionicons name="people" size={20} color="#fff" />
-                        <Text style={styles.actionBtnText}>Personas externas</Text>
-                        {(stats?.pendingExternals ?? 0) > 0 && (
-                            <View style={styles.actionBadge}>
-                                <Text style={styles.actionBadgeText}>{stats!.pendingExternals}</Text>
-                            </View>
-                        )}
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                        style={[styles.actionBtn, { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }]}
-                        onPress={() => router.push('/(tabs)')} // Force push to home but stay in dashboard
-                        activeOpacity={0.8}
-                    >
-                        <Ionicons name="eye-outline" size={20} color={colors.primary} />
-                        <Text style={[styles.actionBtnText, { color: colors.primary }]}>Vista de Comprador</Text>
-                    </TouchableOpacity>
-                </>
-            )}
         </ScrollView>
     );
 }
 
+function TaskRow({ icon, title, detail, count, onPress, last }: {
+    icon: IconName; title: string; detail: string; count?: number; onPress: () => void; last?: boolean;
+}) {
+    const [focused, setFocused] = useState(false);
+    const urgent = (count ?? 0) > 0;
+    return (
+        <Pressable
+            onPress={onPress}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            accessibilityRole="link"
+            accessibilityLabel={`${title}. ${detail}`}
+            style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+                styles.row, !last && styles.rowDivider, hovered && styles.hover, pressed && styles.pressed, focused && focusRing, webTransition,
+            ]}
+        >
+            <View style={[styles.rowIcon, urgent && styles.rowIconUrgent]}>
+                <Ionicons name={icon} size={20} color={urgent ? colors.error : colors.primary} />
+            </View>
+            <View style={{ flex: 1 }}>
+                <Text style={styles.rowTitle}>{title}</Text>
+                <Text style={[styles.rowDetail, urgent && styles.rowDetailUrgent]}>{detail}</Text>
+            </View>
+            {urgent ? (
+                <View style={styles.count}><Text style={styles.countText}>{count! > 99 ? '99+' : count}</Text></View>
+            ) : null}
+            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+        </Pressable>
+    );
+}
+
+function Kpi({ icon, label, value, context, columns }: { icon: IconName; label: string; value: number; context?: string; columns: number }) {
+    return (
+        <View
+            style={[styles.kpi, { flexBasis: columns === 4 ? '23%' : '47%' }]}
+            accessible
+            accessibilityLabel={`${label}: ${value.toLocaleString('es-MX')}${context ? `, ${context}` : ''}`}
+        >
+            <Ionicons name={icon} size={20} color={colors.textSecondary} />
+            <Text style={styles.kpiValue}>{value.toLocaleString('es-MX')}</Text>
+            <Text style={styles.kpiLabel}>{label}</Text>
+            {context ? <Text style={styles.kpiContext}>{context}</Text> : null}
+        </View>
+    );
+}
+
+const webTransition = (Platform.OS === 'web' ? { transitionProperty: 'background-color', transitionDuration: '150ms', cursor: 'pointer' } : {}) as ViewStyle;
+
 const styles = StyleSheet.create({
     root: { flex: 1, backgroundColor: colors.background },
-    content: { padding: 20, paddingBottom: 40 },
+    content: { paddingTop: spacing.lg },
+    container: { width: '100%', maxWidth: layout.maxContentWidth, alignSelf: 'center', paddingHorizontal: spacing.lg },
+    header: { marginBottom: spacing.sm },
+    title: { ...typography.presets.screenTitle, color: colors.text },
+    subtitle: { ...typography.presets.caption, color: colors.textSecondary, marginTop: 2, fontSize: 14 },
+    sectionTitle: { ...typography.presets.label, color: colors.textSecondary, marginTop: spacing.xl, marginBottom: spacing.sm },
 
-    header: { alignItems: 'center', marginBottom: 28 },
-    headerIcon: { width: 64, height: 64, borderRadius: 32, justifyContent: 'center', alignItems: 'center', marginBottom: 12 },
-    headerTitle: { ...typography.presets.sectionTitle, color: colors.text, fontSize: 22 },
-    headerSub: { ...typography.presets.caption, color: colors.textMuted, marginTop: 2 },
+    list: { backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, overflow: 'hidden', maxWidth: 720 },
+    row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, minHeight: 64 },
+    rowDivider: { borderBottomWidth: 1, borderBottomColor: colors.border },
+    hover: { backgroundColor: colors.surfaceAlt },
+    pressed: { backgroundColor: colors.backgroundAlt },
+    rowIcon: { width: 40, height: 40, borderRadius: radius.pill, backgroundColor: colors.primaryTint, alignItems: 'center', justifyContent: 'center' },
+    rowIconUrgent: { backgroundColor: colors.errorLight },
+    rowTitle: { ...typography.presets.bodyMedium, color: colors.text, fontFamily: fontFor('600'), fontWeight: '600' },
+    rowDetail: { ...typography.presets.caption, color: colors.textSecondary, fontSize: 14 },
+    rowDetailUrgent: { color: colors.error },
+    count: { backgroundColor: colors.error, borderRadius: radius.pill, minWidth: 26, height: 26, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center' },
+    countText: { color: colors.textOnDark, fontSize: 13, fontFamily: fontFor('700'), fontWeight: '700' },
 
-    sectionTitle: { ...typography.presets.bodyMedium, color: colors.textSecondary, marginTop: 20, marginBottom: 10, textTransform: 'uppercase', letterSpacing: 0.8 },
-
-    statCard: {
-        flexDirection: 'row', alignItems: 'center', gap: 14,
-        backgroundColor: colors.surface,
-        borderRadius: 14, padding: 16, marginBottom: 10,
-        borderLeftWidth: 4,
-        shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 4, elevation: 2,
+    kpis: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
+    kpi: {
+        flexGrow: 1, backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border,
+        padding: spacing.lg, gap: 2,
     },
-    statIcon: { width: 44, height: 44, borderRadius: 22, justifyContent: 'center', alignItems: 'center' },
-    statInfo: { flex: 1 },
-    statValue: { ...typography.presets.sectionTitle, color: colors.text, fontSize: 24 },
-    statLabel: { ...typography.presets.caption, color: colors.textMuted, marginTop: 2 },
-
-    actionBtn: {
-        flexDirection: 'row', alignItems: 'center', gap: 10,
-        backgroundColor: colors.primary, borderRadius: 14, padding: 16, marginBottom: 10,
-    },
-    actionBtnText: { ...typography.presets.bodyMedium, color: '#fff', flex: 1 },
-    actionBadge: {
-        backgroundColor: colors.error, borderRadius: 12,
-        minWidth: 24, height: 24, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 6,
-    },
-    actionBadgeText: { color: '#fff', fontSize: 12, fontWeight: '700', fontFamily: fontFor('700') },
+    kpiValue: { fontSize: 28, lineHeight: 34, fontFamily: fontFor('800'), fontWeight: '800', color: colors.text, marginTop: spacing.sm, fontVariant: ['tabular-nums'] },
+    kpiLabel: { ...typography.presets.caption, color: colors.textSecondary, fontSize: 14 },
+    kpiContext: { ...typography.presets.caption, color: colors.textMuted },
 });

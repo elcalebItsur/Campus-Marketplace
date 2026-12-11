@@ -12,7 +12,7 @@ import { subscribeToProducts } from '@/services/productService';
 import { ProductCard } from '@/components/product/ProductCard';
 import { colors } from '@/theme/colors';
 import { typography } from '@/theme/typography';
-import { getSafeTopInset, getSafeBottomInset } from '@/utils/pwa';
+import { getSafeTopInset } from '@/utils/pwa';
 import { useAuth } from '@/context/AuthContext';
 import { isAdminRole } from '@/types/role';
 import { AdminDashboardView } from '@/components/admin/AdminDashboardView';
@@ -135,26 +135,29 @@ export default function HomeScreen() {
     if (isAdminRole(user?.role) && !showMarketplace) {
         return (
             <View style={styles.root}>
-                <View style={[styles.topBar, { paddingTop: insets.top + 10, paddingBottom: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]}>
-                    <View>
-                        <Text style={styles.greetingSmall}>Vista de Administrador</Text>
-                        <Text style={styles.greetingBig}>Dashboard Global</Text>
+                <View style={[styles.topBar, styles.topBarBordered, { paddingTop: insets.top + 10, paddingBottom: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]}>
+                    <View style={styles.brandLeft}>
+                        <View style={styles.brandMark} importantForAccessibility="no-hide-descendants">
+                            <Ionicons name="shield-checkmark" size={18} color={colors.textOnDark} />
+                        </View>
+                        <Text style={styles.brandTitle}>Hola, {firstName}</Text>
                     </View>
                     <TouchableOpacity
                         style={styles.marketplaceToggle}
                         onPress={() => setShowMarketplace(true)}
+                        accessibilityRole="button"
                     >
                         <Ionicons name="cart-outline" size={20} color={colors.primary} />
-                        <Text style={styles.toggleText}>Ver Marketplace</Text>
+                        <Text style={styles.toggleText}>Ver marketplace</Text>
                     </TouchableOpacity>
                 </View>
-                <AdminDashboardView />
+                <AdminDashboardView bottomSpace={tabBarSpace} />
             </View>
         );
     }
 
     return (
-        <View style={[styles.root, !isLargeScreen && { backgroundColor: colors.primary }]}>
+        <View style={styles.root}>
             <ScrollView 
                 showsVerticalScrollIndicator={false}
                 refreshControl={
@@ -181,7 +184,11 @@ export default function HomeScreen() {
                         {/* Branding row */}
                         <View style={styles.brandRow}>
                             <View style={styles.brandLeft}>
-
+                                {!isLargeScreen && (
+                                    <View style={styles.brandMark} importantForAccessibility="no-hide-descendants">
+                                        <Ionicons name="storefront" size={18} color={colors.textOnDark} />
+                                    </View>
+                                )}
                                 <View>
                                     <Text style={[styles.brandTitle, isLargeScreen && styles.brandTitleWeb]} accessibilityRole="header">
                                         {isLargeScreen ? `Hola, ${firstName}` : `Marketplace ${school?.shortName ?? ''}`.trim()}
@@ -198,8 +205,10 @@ export default function HomeScreen() {
                                     <TouchableOpacity
                                         style={[styles.notificationBtn, isLargeScreen && styles.notificationBtnWeb]}
                                         onPress={() => setShowMarketplace(false)}
+                                        accessibilityRole="button"
+                                        accessibilityLabel="Ver panel de administración"
                                     >
-                                        <Ionicons name="stats-chart" size={20} color={isLargeScreen ? colors.text : colors.textOnDark} />
+                                        <Ionicons name="stats-chart" size={20} color={colors.text} />
                                     </TouchableOpacity>
                                 )}
                                 {isLargeScreen && (
@@ -218,7 +227,7 @@ export default function HomeScreen() {
                                     accessibilityRole="button"
                                     accessibilityLabel="Notificaciones"
                                 >
-                                    <Ionicons name="notifications-outline" size={22} color={isLargeScreen ? colors.text : colors.textOnDark} />
+                                    <Ionicons name="notifications-outline" size={22} color={colors.text} />
                                 </TouchableOpacity>
 
                                 <TouchableOpacity
@@ -617,7 +626,7 @@ const styles = StyleSheet.create({
     topBar: {
         paddingHorizontal: spacing.lg,
         paddingBottom: spacing.md,
-        backgroundColor: colors.primary,
+        backgroundColor: colors.surface,
     },
     topBarWeb: {
         backgroundColor: 'transparent',
@@ -631,8 +640,14 @@ const styles = StyleSheet.create({
         gap: 8,
         backgroundColor: colors.surface,
         paddingHorizontal: 12,
-        paddingVertical: 8,
-        borderRadius: 12,
+        minHeight: 40,
+        borderRadius: radius.sm,
+        borderWidth: 1,
+        borderColor: colors.borderStrong,
+    },
+    topBarBordered: {
+        borderBottomWidth: 1,
+        borderBottomColor: colors.border,
     },
     toggleText: {
         fontSize: 14,
@@ -728,9 +743,17 @@ const styles = StyleSheet.create({
         fontWeight: '500',
         fontFamily: fontFor('500'),
     },
+    brandMark: {
+        width: 32,
+        height: 32,
+        borderRadius: radius.xs,
+        backgroundColor: colors.primary,
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
     brandTitle: {
-        color: colors.textOnDark,
-        fontSize: 15,
+        color: colors.primary,
+        fontSize: 16,
         fontFamily: fontFor('700'),
         lineHeight: 20,
     },
@@ -742,7 +765,7 @@ const styles = StyleSheet.create({
         lineHeight: 36,
     },
     greetingSmall: {
-        color: 'rgba(255,255,255,0.65)',
+        color: colors.textSecondary,
         fontSize: 12,
         fontWeight: '500',
         fontFamily: fontFor('500'),
@@ -754,7 +777,7 @@ const styles = StyleSheet.create({
         marginTop: 2,
     },
     greetingBig: {
-        color: colors.textOnDark,
+        color: colors.text,
         fontSize: 24,
         fontFamily: fontFor('800'),
         letterSpacing: -0.4,
@@ -766,7 +789,7 @@ const styles = StyleSheet.create({
         width: 40,
         height: 40,
         borderRadius: radius.pill,
-        backgroundColor: 'rgba(255,255,255,0.14)',
+        backgroundColor: colors.background,
         justifyContent: 'center',
         alignItems: 'center',
     },
@@ -781,7 +804,7 @@ const styles = StyleSheet.create({
         borderRadius: radius.pill,
         overflow: 'hidden',
         borderWidth: 1,
-        borderColor: 'rgba(255,255,255,0.3)',
+        borderColor: colors.border,
     },
     profileHeaderBtnWeb: {
         borderColor: colors.border,
@@ -803,13 +826,16 @@ const styles = StyleSheet.create({
         fontFamily: fontFor('800'),
     },
     searchBarWrapper: {
-        backgroundColor: colors.primary,
+        backgroundColor: colors.surface,
         paddingHorizontal: spacing.lg,
         paddingBottom: spacing.lg,
+        borderBottomWidth: 1,
+        borderBottomColor: colors.border,
         zIndex: 10,
     },
     searchBarWrapperWeb: {
         backgroundColor: 'transparent',
+        borderBottomWidth: 0,
         paddingHorizontal: spacing.lg,
         paddingBottom: spacing.lg,
         zIndex: 10,
@@ -822,6 +848,8 @@ const styles = StyleSheet.create({
         borderRadius: radius.sm,
         paddingHorizontal: 14,
         minHeight: 48,
+        borderWidth: 1,
+        borderColor: colors.borderStrong,
     },
     searchBarWeb: {
         borderWidth: 1,
@@ -865,7 +893,6 @@ const styles = StyleSheet.create({
         fontWeight: '700',
         fontFamily: fontFor('700'),
         color: colors.textMuted,
-        textTransform: 'uppercase',
         letterSpacing: 0.8,
         paddingHorizontal: 16,
         marginBottom: 8,
@@ -1115,25 +1142,15 @@ const styles = StyleSheet.create({
     },
 
     // ─── Mobile Web Specific Styles ──────────────────────────────────
-    topBarMobileWeb: {
-        backgroundColor: colors.primary,
-        // Extend background behind status bar / dynamic island in PWA mode
-        // The paddingTop is handled dynamically via insets in the component
-    },
+    topBarMobileWeb: {},
+    // En navegador móvil la búsqueda queda fija arriba al hacer scroll (flat: borde, sin sombra)
     searchBarWrapperMobileWeb: {
-        // @ts-ignore: sticky is supported in web
+        // @ts-ignore: sticky solo existe en web
         position: Platform.OS === 'web' ? 'sticky' : 'relative',
         top: 0,
         zIndex: 100,
-        backgroundColor: colors.primary,
-        // When sticky activates, we need top padding to clear the Dynamic Island / status bar.
-        // This padding is only visible when the bar is stuck to the top.
-        paddingTop: Platform.OS === 'web' ? 'env(safe-area-inset-top, 0px)' as any : 0,
-        paddingBottom: 12,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.12,
-        shadowRadius: 8,
+        paddingTop: spacing.sm,
+        paddingBottom: spacing.md,
     },
     searchBarMobileWeb: {
         height: 48,

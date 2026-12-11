@@ -165,7 +165,6 @@ const styles = StyleSheet.create({
         fontFamily: fontFor('700'),
         color: 'rgba(255,255,255,0.55)',
         letterSpacing: 4,
-        textTransform: 'uppercase',
         marginBottom: 8,
     },
     taglineRow: {

@@ -19,7 +19,7 @@ export default function Root({ children }: PropsWithChildren) {
                 <title>Marketplace ITSUR</title>
 
                 {/* PWA Meta Tags */}
-                <meta name="theme-color" content="#003366" />
+                <meta name="theme-color" content="#FFFFFF" />
                 <meta
                     name="description"
                     content="Compra y vende productos dentro de la comunidad estudiantil del ITSUR. Libros, electrónica, ropa y más."
@@ -28,7 +28,7 @@ export default function Root({ children }: PropsWithChildren) {
 
                 {/* Apple PWA Meta Tags */}
                 <meta name="apple-mobile-web-app-capable" content="yes" />
-                <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+                <meta name="apple-mobile-web-app-status-bar-style" content="default" />
                 <meta name="apple-mobile-web-app-title" content="Marketplace" />
 
                 {/* Apple Touch Icons — iOS uses these for the home screen icon */}
@@ -47,45 +47,26 @@ export default function Root({ children }: PropsWithChildren) {
                 {/* ScrollView CSS Reset from RN Web */}
                 <ScrollViewStyleReset />
 
-                {/* ─── Critical CSS for PWA safe areas ─────────────────────── */}
+                {/* Fondo base. Las áreas seguras las aplica la app con los insets reales (viewport-fit=cover). */}
                 <style dangerouslySetInnerHTML={{ __html: `
                     html, body {
                         height: 100%;
                         overscroll-behavior: none;
                         -webkit-overflow-scrolling: touch;
-                        /* Primary color fills the status bar / Dynamic Island area */
-                        background-color: #003366;
+                        /* Blanco como los encabezados: la barra de estado (modo default) se funde con ellos */
+                        background-color: #FFFFFF;
                     }
                     body {
                         overflow: hidden;
                         padding: 0;
                         margin: 0;
-                        touch-action: pan-y;
+                        -webkit-tap-highlight-color: transparent;
                     }
                     #root {
                         display: flex;
                         height: 100%;
                         flex: 1;
-                        /* App background for the content area */
-                        background-color: #F0F4F8;
-                    }
-
-                    /* ─── PWA Standalone: full safe-area coverage ─────────── */
-                    @supports (padding-top: env(safe-area-inset-top)) {
-                        body {
-                            /* Ensure primary color covers the entire status bar region */
-                            background-color: #003366;
-                        }
-                    }
-
-                    @media (display-mode: standalone) {
-                        body {
-                            background-color: #003366;
-                        }
-                        /* In standalone PWA, the #root needs to account for the
-                           safe area insets via CSS env() for pixel-perfect coverage.
-                           The React components handle their own internal padding,
-                           but body bg ensures no white gaps. */
+                        background-color: #F2F4F7;
                     }
                 `}} />
             </head>

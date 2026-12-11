@@ -1,13 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Tabs, useRouter, useSegments } from 'expo-router';
-import { NativeTabs, Icon, Label, Badge } from 'expo-router/unstable-native-tabs';
 import { Ionicons } from '@expo/vector-icons';
-import { View, Text, StyleSheet, Platform, useWindowDimensions, TouchableOpacity, Linking } from 'react-native';
+import { View, Text, StyleSheet, Platform, useWindowDimensions, Pressable, Linking } from 'react-native';
 import { colors } from '@/theme/colors';
-import { typography } from '@/theme/typography';
-import { GlassSurface } from '@/components/ui/GlassSurface';
-import { FLOATING_TAB_BAR_HEIGHT, useTabBarOffset } from '@/hooks/useTabBarSpace';
-import { elevation, radius } from '@/theme/tokens';
+import { FloatingTabBar } from '@/components/navigation/FloatingTabBar';
+import { layout, radius } from '@/theme/tokens';
 import { useAuth } from '@/context/AuthContext';
 import { subscribeToChats } from '@/services/chatService';
 import { subscribeToNotifications } from '@/services/notificationService';
@@ -21,9 +18,7 @@ export default function TabLayout() {
     const [unreadNotifs, setUnreadNotifs] = useState(0);
 
     const { width } = useWindowDimensions();
-    const tabBarOffset = useTabBarOffset();
-    const isDesktopWeb = Platform.OS === 'web' && width > 800;
-    const isMobileWeb = Platform.OS === 'web' && width <= 800;
+    const isDesktopWeb = Platform.OS === 'web' && width > layout.desktopBreakpoint;
     const router = useRouter();
     const segments = useSegments();
     const currentTab = segments[segments.length - 1];
@@ -49,14 +44,21 @@ export default function TabLayout() {
         };
     }, [user]);
 
-    const SidebarItem = ({ name, icon, label, focused, badge, route }: { name: string, icon: any, label: string, focused: boolean, badge?: number, route: string }) => (
-        <TouchableOpacity
-            style={[styles.sidebarItem, focused && styles.sidebarItemActive]}
-            onPress={() => router.push(route as any)}
-            activeOpacity={0.7}
+    const SidebarItem = ({ icon, label, focused, badge, onPress }: { icon: string; label: string; focused?: boolean; badge?: number; onPress: () => void }) => (
+        <Pressable
+            style={({ hovered, pressed }: { hovered?: boolean; pressed: boolean }) => [
+                styles.sidebarItem,
+                hovered && !focused && styles.sidebarItemHover,
+                pressed && styles.sidebarItemPressed,
+                focused && styles.sidebarItemActive,
+            ]}
+            onPress={onPress}
+            accessibilityRole="link"
+            accessibilityState={{ selected: !!focused }}
+            accessibilityLabel={badge && badge > 0 ? `${label}, ${badge} sin leer` : label}
         >
-            <View style={[styles.sidebarIconWrap, focused && styles.sidebarIconWrapActive]}>
-                <Ionicons name={focused ? icon : `${icon}-outline`} size={22} color={focused ? colors.primary : colors.textSecondary} />
+            <View style={styles.sidebarIconWrap}>
+                <Ionicons name={(focused ? icon : `${icon}-outline`) as any} size={22} color={focused ? colors.primary : colors.textSecondary} />
                 {badge && badge > 0 ? (
                     <View style={styles.sidebarBadge}>
                         <Text style={styles.sidebarBadgeText}>{badge > 9 ? '9+' : badge}</Text>
@@ -64,95 +66,22 @@ export default function TabLayout() {
                 ) : null}
             </View>
             <Text style={[styles.sidebarLabel, focused && styles.sidebarLabelActive]}>{label}</Text>
-        </TouchableOpacity>
+        </Pressable>
     );
 
-    // ─── iOS: Native Liquid Glass Tab Bar ─────────────────────────────────────
-    // Note: NativeTabs is an experimental feature (unstable-native-tabs).
-    // We check for its existence to prevent crashes on iOS.
-    if (Platform.OS === 'ios' && typeof NativeTabs !== 'undefined') {
-        return (
-            <NativeTabs 
-                minimizeBehavior="onScrollDown"
-                tintColor={colors.primary}
-            >
-                <NativeTabs.Trigger 
-                    name="index"
-                    options={{
-                        title: 'Inicio',
-                        icon: { sf: 'house' },
-                        selectedIcon: { sf: 'house.fill' }
-                    }}
-                />
-
-                <NativeTabs.Trigger 
-                    name="publish"
-                    options={{
-                        title: 'Vender',
-                        icon: { sf: 'plus.circle' },
-                        selectedIcon: { sf: 'plus.circle.fill' }
-                    }}
-                />
-
-                <NativeTabs.Trigger 
-                    name="chats"
-                    options={{
-                        title: 'Chats',
-                        icon: { sf: 'bubble.left.and.bubble.right' },
-                        selectedIcon: { sf: 'bubble.left.and.bubble.right.fill' },
-                        badgeValue: totalUnreadChats > 0 ? (totalUnreadChats > 9 ? '9+' : String(totalUnreadChats)) : undefined
-                    }}
-                />
-
-                <NativeTabs.Trigger 
-                    name="profile"
-                    options={{
-                        title: 'Perfil',
-                        icon: { sf: 'person' },
-                        selectedIcon: { sf: 'person.fill' },
-                        badgeValue: unreadNotifs > 0 ? (unreadNotifs > 9 ? '9+' : String(unreadNotifs)) : undefined
-                    }}
-                />
-            </NativeTabs>
-        );
-    }
-
-
-    // ─── Android & Web: JavaScript Tab Bar ────────────────────────────────────
+    // ─── Una sola barra para iOS, Android, Expo Go, navegador y PWA ───────────
+    // (antes iOS usaba NativeTabs, experimental y distinto al resto; ver FloatingTabBar)
     const content = (
         <Tabs
+            tabBar={(props) => <FloatingTabBar {...props} />}
             screenOptions={{
                 headerShown: true,
                 headerStyle: { backgroundColor: colors.surface },
                 headerShadowVisible: false,
                 headerTintColor: colors.primary,
                 headerTitleStyle: { fontSize: 17, fontFamily: fontFor('700'), color: colors.text },
-                tabBarActiveTintColor: colors.primary,
-                tabBarInactiveTintColor: colors.textMuted,
-                tabBarHideOnKeyboard: true,
-                // Barra flotante de cristal: el contenido pasa por detrás y se desenfoca
-                tabBarBackground: () => <GlassSurface style={StyleSheet.absoluteFill} />,
-                tabBarStyle: {
-                    display: isDesktopWeb ? 'none' : 'flex',
-                    position: 'absolute',
-                    left: 12,
-                    right: 12,
-                    bottom: tabBarOffset,
-                    height: FLOATING_TAB_BAR_HEIGHT,
-                    paddingTop: 6,
-                    paddingBottom: 6,
-                    borderTopWidth: 0,
-                    borderRadius: radius.lg,
-                    backgroundColor: 'transparent',
-                    overflow: 'hidden',
-                    ...elevation.floating,
-                },
-                tabBarItemStyle: { borderRadius: radius.md },
-                tabBarLabelStyle: {
-                    fontSize: 12,
-                    fontFamily: fontFor('600'),
-                    marginTop: 2,
-                },
+                // La barra flotante es absoluta: cada pantalla reserva su espacio con useTabBarSpace()
+                tabBarStyle: { position: 'absolute' },
             }}
         >
             <Tabs.Screen
@@ -174,6 +103,8 @@ export default function TabLayout() {
                 name="publish"
                 options={{
                     title: 'Nueva publicación',
+                    // En escritorio la pantalla ya trae su propio título ("Vender algo")
+                    headerShown: !isDesktopWeb,
                     tabBarLabel: 'Vender',
                     tabBarIcon: ({ focused }) => (
                         <View style={[styles.publishIcon, focused && styles.publishIconActive]}>
@@ -187,21 +118,9 @@ export default function TabLayout() {
                 options={{
                     title: 'Chats',
                     tabBarLabel: 'Chats',
+                    tabBarBadge: totalUnreadChats > 0 ? totalUnreadChats : undefined,
                     tabBarIcon: ({ color, focused }) => (
-                        <View>
-                            <Ionicons
-                                name={focused ? 'chatbubbles' : 'chatbubbles-outline'}
-                                size={24}
-                                color={color}
-                            />
-                            {totalUnreadChats > 0 && (
-                                <View style={styles.tabBadge}>
-                                    <Text style={styles.tabBadgeText}>
-                                        {totalUnreadChats > 9 ? '9+' : totalUnreadChats}
-                                    </Text>
-                                </View>
-                            )}
-                        </View>
+                        <Ionicons name={focused ? 'chatbubbles' : 'chatbubbles-outline'} size={24} color={color} />
                     ),
                 }}
             />
@@ -210,21 +129,9 @@ export default function TabLayout() {
                 options={{
                     title: 'Mi perfil',
                     tabBarLabel: 'Perfil',
+                    tabBarBadge: unreadNotifs > 0 ? unreadNotifs : undefined,
                     tabBarIcon: ({ color, focused }) => (
-                        <View>
-                            <Ionicons
-                                name={focused ? 'person' : 'person-outline'}
-                                size={24}
-                                color={color}
-                            />
-                            {unreadNotifs > 0 && (
-                                <View style={styles.tabBadge}>
-                                    <Text style={styles.tabBadgeText}>
-                                        {unreadNotifs > 9 ? '9+' : unreadNotifs}
-                                    </Text>
-                                </View>
-                            )}
-                        </View>
+                        <Ionicons name={focused ? 'person' : 'person-outline'} size={24} color={color} />
                     ),
                 }}
             />
@@ -247,50 +154,46 @@ export default function TabLayout() {
 
                     <View style={styles.sidebarContent}>
                         <SidebarItem
-                            name="index"
                             icon="home"
                             label="Inicio"
                             focused={currentTab === 'index' || currentTab === '(tabs)'}
-                            route="/(tabs)"
+                            onPress={() => router.push('/(tabs)' as any)}
                         />
                         <SidebarItem
-                            name="notifications"
                             icon="notifications"
                             label="Notificaciones"
                             focused={currentTab === 'notifications'}
-                            route="/notifications"
+                            onPress={() => router.push('/notifications' as any)}
                         />
                         <SidebarItem
-                            name="publish"
                             icon="add-circle"
                             label="Vender"
                             focused={currentTab === 'publish'}
-                            route="/(tabs)/publish"
+                            onPress={() => router.push('/(tabs)/publish' as any)}
                         />
                         <SidebarItem
-                            name="chats"
                             icon="chatbubbles"
                             label="Chats"
                             focused={currentTab === 'chats'}
                             badge={totalUnreadChats}
-                            route="/(tabs)/chats"
+                            onPress={() => router.push('/(tabs)/chats' as any)}
                         />
                         <SidebarItem
-                            name="profile"
                             icon="person"
                             label="Mi perfil"
                             focused={currentTab === 'profile'}
                             badge={unreadNotifs}
-                            route="/(tabs)/profile"
+                            onPress={() => router.push('/(tabs)/profile' as any)}
                         />
                         
                         <View style={styles.sidebarDivider} />
                         
-                        <TouchableOpacity
-                            style={styles.sidebarItem}
+                        <SidebarItem
+                            icon="help-circle"
+                            label="Ayuda y soporte"
                             onPress={() => {
                                 const supportEmail = 'soporte.marketplaceitsur@gmail.com';
-                                const subject = 'Ayuda y Soporte - Marketplace ITSUR';
+                                const subject = `Ayuda y soporte - Marketplace ${school?.shortName ?? ''}`.trim();
                                 const body = `Hola equipo de soporte,\n\n` +
                                     `Datos del usuario:\n` +
                                     `- Nombre: ${user?.displayName || 'N/A'}\n` +
@@ -298,20 +201,13 @@ export default function TabLayout() {
                                     `- ID: ${user?.id || 'N/A'}\n\n` +
                                     `[Describe tu problema o duda aquí]\n\n` +
                                     `---`;
-                                const url = `mailto:${supportEmail}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-                                Linking.openURL(url);
+                                Linking.openURL(`mailto:${supportEmail}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`);
                             }}
-                            activeOpacity={0.7}
-                        >
-                            <View style={styles.sidebarIconWrap}>
-                                <Ionicons name="help-circle-outline" size={22} color={colors.textSecondary} />
-                            </View>
-                            <Text style={styles.sidebarLabel}>Ayuda y soporte</Text>
-                        </TouchableOpacity>
+                        />
                     </View>
 
                     <View style={styles.sidebarFooter}>
-                        <Text style={styles.footerText}>© 2026 Marketplace ITSUR</Text>
+                        <Text style={styles.footerText}>© 2026 Marketplace {school?.shortName ?? ''}</Text>
                         <Text style={styles.footerSubtext}>v2.0.1</Text>
                     </View>
                 </View>
@@ -339,8 +235,6 @@ const styles = StyleSheet.create({
         paddingVertical: 32,
         paddingHorizontal: 20,
         justifyContent: 'space-between',
-        // Optional subtle shadow for depth
-        boxShadow: '4px 0 10px rgba(0,0,0,0.02)',
     },
     sidebarHeader: {
         flexDirection: 'row',
@@ -380,18 +274,21 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         paddingVertical: 12,
         paddingHorizontal: 12,
-        borderRadius: 12,
+        borderRadius: radius.sm,
         gap: 12,
     },
+    sidebarItemHover: {
+        backgroundColor: colors.background,
+    },
+    sidebarItemPressed: {
+        backgroundColor: colors.border,
+    },
     sidebarItemActive: {
-        backgroundColor: colors.primary + '10',
+        backgroundColor: colors.primaryTint,
     },
     sidebarIconWrap: {
         width: 24,
         alignItems: 'center',
-    },
-    sidebarIconWrapActive: {
-        // any active icon wrap styles
     },
     sidebarLabel: {
         fontSize: 15,
@@ -463,23 +360,5 @@ const styles = StyleSheet.create({
     publishIconActive: {
         borderWidth: 2,
         borderColor: colors.primary,
-    },
-    tabBadge: {
-        position: 'absolute',
-        top: -4,
-        right: -8,
-        backgroundColor: colors.error,
-        borderRadius: 9,
-        minWidth: 18,
-        height: 18,
-        justifyContent: 'center',
-        alignItems: 'center',
-        paddingHorizontal: 4,
-    },
-    tabBadgeText: {
-        color: '#fff',
-        fontSize: 12,
-        fontWeight: '800',
-        fontFamily: fontFor('800'),
     },
 });

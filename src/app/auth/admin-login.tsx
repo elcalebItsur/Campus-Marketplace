@@ -78,7 +78,7 @@ export default function AdminLogin() {
                         <Ionicons name="shield-half" size={32} color="#fff" />
                     </View>
                     <Text style={styles.appName}>Acceso Admin</Text>
-                    <Text style={styles.appNameSub}>Panel de Control</Text>
+                    <Text style={styles.appNameSub}>Panel de control</Text>
                 </View>
 
                 {/* Card form */}
@@ -205,7 +205,6 @@ const styles = StyleSheet.create({
         fontSize: 12,
         fontFamily: fontFor(),
         color: 'rgba(255,255,255,0.8)',
-        textTransform: 'uppercase',
         letterSpacing: 2,
     },
     form: {

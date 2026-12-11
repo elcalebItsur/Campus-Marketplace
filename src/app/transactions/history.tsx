@@ -1,340 +1,251 @@
 /**
- * TransactionHistory — shows the current user's sales and purchases.
- * Accessible from Profile → "Mis Transacciones".
+ * Mis transacciones: ventas y compras. Desde aquí quien compra confirma que recibió el producto.
  */
-import React, { useEffect, useState } from 'react';
-import {
-    View, Text, StyleSheet, FlatList,
-    ActivityIndicator, TouchableOpacity, Image,
-} from 'react-native';
-import { showAlert, showConfirm } from '@/utils/crossPlatformAlert';
+import React, { useCallback, useEffect, useState } from 'react';
+import { View, Text, StyleSheet, FlatList, Image, Pressable, ActivityIndicator, Platform, ViewStyle, RefreshControl } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '@/theme/colors';
 import { typography } from '@/theme/typography';
-import { useAuth } from '@/context/AuthContext';
-import { Transaction } from '@/types/transaction';
-import {
-    getSellerTransactions,
-    getBuyerTransactions,
-    updateTransactionStatus,
-} from '@/services/transactionService';
-import { createNotification } from '@/services/notificationService';
 import { fontFor } from '@/theme/fonts';
+import { focusRing, radius, spacing } from '@/theme/tokens';
+import { useAuth } from '@/context/AuthContext';
+import { useToast } from '@/context/ToastContext';
+import { Transaction, TransactionStatus } from '@/types/transaction';
+import { getSellerTransactions, getBuyerTransactions, updateTransactionStatus } from '@/services/transactionService';
+import { createNotification } from '@/services/notificationService';
+import { showConfirm } from '@/utils/crossPlatformAlert';
 import { formatPrice } from '@/utils/text';
+import { AppButton } from '@/components/ui/AppButton';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { SegmentedControl } from '@/components/ui/SegmentedControl';
+import { useBottomSpace } from '@/hooks/useBottomSpace';
+import { logger } from '@/utils/logger';
 
 type Tab = 'sales' | 'purchases';
 
-
-const STATUS_CONFIG: Record<string, { label: string; color: string; icon: string }> = {
-    pending: { label: 'Pendiente', color: '#B7791F', icon: 'time-outline' },
-    completed: { label: 'Completada', color: '#276749', icon: 'checkmark-circle' },
-    cancelled: { label: 'Cancelada', color: '#C53030', icon: 'close-circle-outline' },
+const STATUS: Record<TransactionStatus, { label: string; fg: string; bg: string; icon: keyof typeof Ionicons.glyphMap }> = {
+    pending: { label: 'Esperando confirmación', fg: colors.warning, bg: colors.warningLight, icon: 'time-outline' },
+    completed: { label: 'Completada', fg: colors.success, bg: colors.successLight, icon: 'checkmark-circle-outline' },
+    cancelled: { label: 'Cancelada', fg: colors.error, bg: colors.errorLight, icon: 'close-circle-outline' },
 };
 
-function formatDate(iso: string) {
-    return new Date(iso).toLocaleDateString('es-MX', {
-        day: '2-digit', month: 'short', year: 'numeric',
-    });
-}
+const formatDate = (iso: string) => new Date(iso).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' });
 
 export default function TransactionHistoryScreen() {
     const { user } = useAuth();
+    const { showToast } = useToast();
     const router = useRouter();
-    const [activeTab, setActiveTab] = useState<Tab>('sales');
+    const bottomSpace = useBottomSpace();
+    const [tab, setTab] = useState<Tab>('sales');
     const [sales, setSales] = useState<Transaction[]>([]);
     const [purchases, setPurchases] = useState<Transaction[]>([]);
-    const [loading, setLoading] = useState(true);
+    const [status, setStatus] = useState<'loading' | 'error' | 'ready'>('loading');
+    const [refreshing, setRefreshing] = useState(false);
     const [processingId, setProcessingId] = useState<string | null>(null);
 
-    useEffect(() => {
+    const load = useCallback(async () => {
         if (!user) return;
-        setLoading(true);
-        Promise.all([
-            getSellerTransactions(user.id),
-            getBuyerTransactions(user.id),
-        ]).then(([s, p]) => {
+        try {
+            const [s, p] = await Promise.all([getSellerTransactions(user.id), getBuyerTransactions(user.id)]);
             setSales(s);
             setPurchases(p);
-            setLoading(false);
-        });
+            setStatus('ready');
+        } catch {
+            logger.error('TransactionHistory: load error');
+            setStatus('error');
+        }
     }, [user]);
 
-    const data = activeTab === 'sales' ? sales : purchases;
+    useEffect(() => {
+        load();
+    }, [load]);
 
-    const handleConfirmReceipt = async (tx: Transaction) => {
-        const confirmed = await showConfirm(
-            'Confirmar recepción',
-            '¿Confirmas que recibiste este producto correctamente?',
-            'Confirmar'
+    const refresh = async () => {
+        setRefreshing(true);
+        await load();
+        setRefreshing(false);
+    };
+
+    const confirmReceipt = async (tx: Transaction) => {
+        const ok = await showConfirm(
+            '¿Ya recibiste el producto?',
+            `Confirma solo si ya tienes "${tx.productTitle}". Después podrás calificar a ${tx.sellerName}.`,
+            'Sí, lo recibí',
         );
-        
-        if (!confirmed) return;
-
+        if (!ok) return;
         setProcessingId(tx.id);
         const { success, error } = await updateTransactionStatus(tx.id, 'completed');
-        
-        if (success) {
-            const now = new Date().toISOString();
-            setPurchases(prev =>
-                prev.map(p => p.id === tx.id ? { ...p, status: 'completed', completedAt: now } : p)
-            );
-
-            // Notify the seller (consistency with product detail)
-            createNotification({
-                userId: tx.sellerId,
-                type: 'confirmed',
-                title: 'Compra confirmada',
-                body: `El comprador confirmó la recepción de "${tx.productTitle}".`,
-                relatedId: tx.productId,
-            });
-
-            showAlert('¡Gracias!', 'Recepción confirmada. La transacción se ha completado.');
-        } else {
-            showAlert('Error', error ?? 'No se pudo confirmar');
-        }
         setProcessingId(null);
+        if (!success) {
+            showToast(error ?? 'No se pudo confirmar. Intenta de nuevo.', 'error');
+            return;
+        }
+        const now = new Date().toISOString();
+        setPurchases((prev) => prev.map((p) => (p.id === tx.id ? { ...p, status: 'completed', completedAt: now } : p)));
+        createNotification({
+            userId: tx.sellerId,
+            type: 'confirmed',
+            title: 'Compra confirmada',
+            body: `El comprador confirmó la recepción de "${tx.productTitle}".`,
+            relatedId: tx.productId,
+        });
+        showToast('Listo, la compra quedó completada', 'success');
     };
 
-    const renderItem = ({ item }: { item: Transaction }) => {
-        const cfg = STATUS_CONFIG[item.status] ?? STATUS_CONFIG.pending;
-        const isBuyer = activeTab === 'purchases';
-        const canConfirm = isBuyer && item.status === 'pending';
-
-        return (
-            <TouchableOpacity
-                style={styles.card}
-                activeOpacity={0.85}
-                onPress={() => router.push(`/products/${item.productId}`)}
-            >
-                {/* Header row */}
-                <View style={styles.cardHeader}>
-                    <View style={styles.cardIcon}>
-                        {item.productImage ? (
-                            <Image source={{ uri: item.productImage }} style={styles.productThumb} />
-                        ) : (
-                            <Ionicons
-                                name={isBuyer ? 'bag-outline' : 'cube-outline'}
-                                size={22}
-                                color={colors.primary}
-                            />
-                        )}
-                    </View>
-                    <View style={styles.cardMeta}>
-                        <Text style={styles.cardTitle} numberOfLines={1}>{item.productTitle}</Text>
-                        <Text style={styles.cardDate}>{formatDate(item.createdAt)}</Text>
-                    </View>
-                    <Text style={styles.cardPrice}>{formatPrice(item.price)}</Text>
-                </View>
-
-                {/* Participants */}
-                <View style={styles.participantRow}>
-                    <Ionicons name="person-outline" size={14} color={colors.textMuted} />
-                    <Text style={styles.participantText}>
-                        {isBuyer
-                            ? `Vendedor: ${item.sellerName}`
-                            : `Comprador: ${item.buyerName}`
-                        }
-                    </Text>
-                </View>
-
-                {/* Status + actions */}
-                <View style={styles.cardFooter}>
-                    <View style={[styles.statusBadge, { backgroundColor: cfg.color + '18' }]}>
-                        <Ionicons name={cfg.icon as any} size={13} color={cfg.color} />
-                        <Text style={[styles.statusText, { color: cfg.color }]}>{cfg.label}</Text>
-                    </View>
-
-                    {/* Buyer can confirm receipt */}
-                    {canConfirm && (
-                        <TouchableOpacity
-                            style={[styles.confirmBtn, processingId === item.id && { opacity: 0.7 }]}
-                            onPress={(e) => {
-                                e.stopPropagation?.();
-                                handleConfirmReceipt(item);
-                            }}
-                            activeOpacity={0.8}
-                            disabled={processingId === item.id}
-                        >
-                            {processingId === item.id ? (
-                                <ActivityIndicator size="small" color="#fff" />
-                            ) : (
-                                <Ionicons name="checkmark-done-outline" size={15} color="#fff" />
-                            )}
-                            <Text style={styles.confirmBtnText}>
-                                {processingId === item.id ? 'Confirmando...' : 'Confirmar recepción'}
-                            </Text>
-                        </TouchableOpacity>
-                    )}
-
-                    {item.completedAt && (
-                        <Text style={styles.completedAt}>
-                            Completada {formatDate(item.completedAt)}
-                        </Text>
-                    )}
-                </View>
-            </TouchableOpacity>
-        );
-    };
+    const data = tab === 'sales' ? sales : purchases;
+    const pendingPurchases = purchases.filter((p) => p.status === 'pending').length;
 
     return (
         <View style={styles.root}>
-
-            {/* Tab selector */}
-            <View style={styles.tabs}>
-                {(['sales', 'purchases'] as Tab[]).map(t => (
-                    <TouchableOpacity
-                        key={t}
-                        style={[styles.tab, activeTab === t && styles.tabActive]}
-                        onPress={() => setActiveTab(t)}
-                        activeOpacity={0.8}
-                    >
-                        <Ionicons
-                            name={t === 'sales' ? 'trending-up-outline' : 'bag-outline'}
-                            size={16}
-                            color={activeTab === t ? colors.primary : colors.textMuted}
-                        />
-                        <Text style={[styles.tabText, activeTab === t && styles.tabTextActive]}>
-                            {t === 'sales' ? `Ventas (${sales.length})` : `Compras (${purchases.length})`}
+            <View style={styles.top}>
+                <SegmentedControl
+                    stretch
+                    accessibilityLabel="Tipo de transacción"
+                    value={tab}
+                    onChange={setTab}
+                    options={[
+                        { key: 'sales', label: `Ventas (${status === 'ready' ? sales.length : '…'})` },
+                        { key: 'purchases', label: `Compras (${status === 'ready' ? purchases.length : '…'})` },
+                    ]}
+                />
+                {tab === 'purchases' && pendingPurchases > 0 ? (
+                    <View style={styles.hint}>
+                        <Ionicons name="information-circle-outline" size={18} color={colors.info} />
+                        <Text style={styles.hintText}>
+                            {pendingPurchases === 1 ? 'Tienes 1 compra' : `Tienes ${pendingPurchases} compras`} por confirmar cuando recibas el producto.
                         </Text>
-                    </TouchableOpacity>
-                ))}
+                    </View>
+                ) : null}
             </View>
 
-            {loading ? (
+            {status === 'loading' ? (
                 <View style={styles.center}>
-                    <ActivityIndicator size="large" color={colors.primary} />
+                    <ActivityIndicator size="large" color={colors.primary} accessibilityLabel="Cargando transacciones" />
                 </View>
-            ) : data.length === 0 ? (
-                <View style={styles.center}>
-                    <Ionicons
-                        name={activeTab === 'sales' ? 'trending-up-outline' : 'bag-outline'}
-                        size={64}
-                        color={colors.border}
-                    />
-                    <Text style={styles.emptyTitle}>
-                        {activeTab === 'sales' ? 'Sin ventas registradas' : 'Sin compras registradas'}
-                    </Text>
-                    <Text style={styles.emptySub}>
-                        {activeTab === 'sales'
-                            ? 'Cuando marques un producto como vendido, aparecerá aquí'
-                            : 'Las compras confirmadas por el vendedor aparecerán aquí'
-                        }
-                    </Text>
-                </View>
+            ) : status === 'error' ? (
+                <EmptyState
+                    tone="error"
+                    icon="cloud-offline-outline"
+                    title="No pudimos cargar tus transacciones"
+                    body="Revisa tu conexión e intenta de nuevo."
+                    actionLabel="Intentar de nuevo"
+                    onAction={() => { setStatus('loading'); load(); }}
+                />
             ) : (
                 <FlatList
                     data={data}
-                    keyExtractor={tx => tx.id}
-                    renderItem={renderItem}
-                    contentContainerStyle={styles.list}
-                    showsVerticalScrollIndicator={false}
+                    keyExtractor={(t) => t.id}
+                    contentContainerStyle={[styles.list, { paddingBottom: bottomSpace }, data.length === 0 && { flexGrow: 1 }]}
+                    refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.primary} colors={[colors.primary]} />}
+                    ItemSeparatorComponent={() => <View style={{ height: spacing.md }} />}
+                    ListEmptyComponent={
+                        tab === 'sales' ? (
+                            <EmptyState
+                                icon="trending-up-outline"
+                                title="Aún no registras ventas"
+                                body="Cuando marques un producto como vendido desde un chat, aparecerá aquí."
+                            />
+                        ) : (
+                            <EmptyState
+                                icon="bag-outline"
+                                title="Aún no tienes compras"
+                                body="Cuando alguien te marque como comprador, podrás confirmar aquí que recibiste el producto."
+                                actionLabel="Explorar productos"
+                                onAction={() => router.push('/(tabs)')}
+                            />
+                        )
+                    }
+                    renderItem={({ item }) => (
+                        <TransactionCard
+                            tx={item}
+                            isBuyer={tab === 'purchases'}
+                            processing={processingId === item.id}
+                            onOpen={() => router.push(`/products/${item.productId}`)}
+                            onConfirm={() => confirmReceipt(item)}
+                        />
+                    )}
                 />
             )}
         </View>
     );
 }
 
+function TransactionCard({ tx, isBuyer, processing, onOpen, onConfirm }: {
+    tx: Transaction; isBuyer: boolean; processing: boolean; onOpen: () => void; onConfirm: () => void;
+}) {
+    const st = STATUS[tx.status] ?? STATUS.pending;
+    const [focused, setFocused] = useState(false);
+    const other = isBuyer ? `Vende ${tx.sellerName}` : `Compra ${tx.buyerName}`;
+    return (
+        <View style={styles.card}>
+            <Pressable
+                onPress={onOpen}
+                onFocus={() => setFocused(true)}
+                onBlur={() => setFocused(false)}
+                accessibilityRole="link"
+                accessibilityLabel={`${tx.productTitle}, ${formatPrice(tx.price)}, ${other}, ${st.label}`}
+                style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+                    styles.cardMain, hovered && styles.hover, pressed && styles.pressed, focused && focusRing, webTransition,
+                ]}
+            >
+                <View style={styles.thumb}>
+                    {tx.productImage ? (
+                        <Image source={{ uri: tx.productImage }} style={styles.thumbImg} />
+                    ) : (
+                        <Ionicons name={isBuyer ? 'bag-outline' : 'cube-outline'} size={22} color={colors.primary} />
+                    )}
+                </View>
+                <View style={styles.meta}>
+                    <Text style={styles.title} numberOfLines={1}>{tx.productTitle}</Text>
+                    <Text style={styles.sub} numberOfLines={1}>{other} · {formatDate(tx.createdAt)}</Text>
+                    <View style={[styles.badge, { backgroundColor: st.bg }]}>
+                        <Ionicons name={st.icon} size={14} color={st.fg} />
+                        <Text style={[styles.badgeText, { color: st.fg }]}>
+                            {tx.status === 'completed' && tx.completedAt ? `Completada el ${formatDate(tx.completedAt)}` : st.label}
+                        </Text>
+                    </View>
+                </View>
+                <Text style={styles.price}>{formatPrice(tx.price)}</Text>
+            </Pressable>
+            {isBuyer && tx.status === 'pending' ? (
+                <View style={styles.actions}>
+                    <AppButton
+                        title="Confirmar que lo recibí"
+                        size="sm"
+                        loading={processing}
+                        onPress={onConfirm}
+                        icon={<Ionicons name="checkmark-done" size={16} color={colors.textOnDark} />}
+                    />
+                </View>
+            ) : null}
+        </View>
+    );
+}
+
+const webTransition = (Platform.OS === 'web' ? { transitionProperty: 'background-color', transitionDuration: '150ms', cursor: 'pointer' } : {}) as ViewStyle;
+
 const styles = StyleSheet.create({
-    root: {
-        flex: 1,
-        backgroundColor: colors.background,
+    root: { flex: 1, backgroundColor: colors.background },
+    top: { width: '100%', maxWidth: 720, alignSelf: 'center', paddingHorizontal: spacing.lg, paddingTop: spacing.lg, gap: spacing.md },
+    hint: { flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-start', backgroundColor: colors.infoLight, padding: spacing.md, borderRadius: radius.sm },
+    hintText: { ...typography.presets.caption, color: colors.text, fontSize: 14, flex: 1 },
+    center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+    list: { width: '100%', maxWidth: 720, alignSelf: 'center', paddingHorizontal: spacing.lg, paddingTop: spacing.lg },
+    card: { backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
+    cardMain: { flexDirection: 'row', gap: spacing.md, padding: spacing.md, alignItems: 'flex-start' },
+    hover: { backgroundColor: colors.surfaceAlt },
+    pressed: { backgroundColor: colors.backgroundAlt },
+    thumb: {
+        width: 56, height: 56, borderRadius: radius.sm, backgroundColor: colors.primaryTint,
+        alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
     },
-    tabs: {
-        flexDirection: 'row',
-        backgroundColor: colors.surface,
-        borderBottomWidth: 1,
-        borderBottomColor: colors.border,
-    },
-    tab: {
-        flex: 1,
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 6,
-        paddingVertical: 14,
-        borderBottomWidth: 3,
-        borderBottomColor: 'transparent',
-    },
-    tabActive: { borderBottomColor: colors.primary },
-    tabText: { ...typography.presets.bodyMedium, color: colors.textMuted },
-    tabTextActive: { color: colors.primary, fontWeight: '700', fontFamily: fontFor('700') },
-
-    center: {
-        flex: 1,
-        justifyContent: 'center',
-        alignItems: 'center',
-        gap: 12,
-        padding: 32,
-        backgroundColor: colors.background,
-    },
-    emptyTitle: { ...typography.presets.sectionTitle, color: colors.text },
-    emptySub: { ...typography.presets.body, color: colors.textMuted, textAlign: 'center', lineHeight: 22 },
-
-    list: { padding: 16, gap: 12 },
-
-    card: {
-        backgroundColor: colors.surface,
-        borderRadius: 16,
-        padding: 16,
-        gap: 10,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.06,
-        shadowRadius: 8,
-        elevation: 2,
-    },
-    cardHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-    cardIcon: {
-        width: 44,
-        height: 44,
-        borderRadius: 12,
-        backgroundColor: colors.backgroundAlt,
-        justifyContent: 'center',
-        alignItems: 'center',
-        flexShrink: 0,
-    },
-    cardMeta: { flex: 1 },
-    cardTitle: { ...typography.presets.bodyMedium, color: colors.text },
-    cardDate: { ...typography.presets.caption, color: colors.textMuted, marginTop: 2 },
-    cardPrice: { fontSize: 18, fontWeight: '800', fontFamily: fontFor('800'), color: colors.primary },
-    productThumb: {
-        width: '100%',
-        height: '100%',
-        borderRadius: 12,
-    },
-
-    participantRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-        backgroundColor: colors.backgroundAlt,
-        paddingHorizontal: 10,
-        paddingVertical: 6,
-        borderRadius: 8,
-    },
-    participantText: { ...typography.presets.caption, color: colors.textSecondary },
-
-    cardFooter: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
-    statusBadge: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 5,
-        paddingHorizontal: 10,
-        paddingVertical: 5,
-        borderRadius: 20,
-    },
-    statusText: { fontSize: 12, fontWeight: '700', fontFamily: fontFor('700') },
-
-    confirmBtn: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 5,
-        backgroundColor: colors.success,
-        paddingHorizontal: 12,
-        paddingVertical: 6,
-        borderRadius: 20,
-    },
-    confirmBtnText: { color: '#fff', fontSize: 12, fontWeight: '700', fontFamily: fontFor('700') },
-    completedAt: { ...typography.presets.caption, color: colors.textMuted },
+    thumbImg: { width: '100%', height: '100%' },
+    meta: { flex: 1, gap: 4 },
+    title: { ...typography.presets.bodyMedium, color: colors.text, fontFamily: fontFor('600'), fontWeight: '600' },
+    sub: { ...typography.presets.caption, color: colors.textSecondary },
+    badge: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 3, borderRadius: radius.pill, marginTop: 2 },
+    badgeText: { fontSize: 12, fontFamily: fontFor('600'), fontWeight: '600' },
+    price: { ...typography.presets.bodyMedium, color: colors.primary, fontFamily: fontFor('700'), fontWeight: '700' },
+    actions: { borderTopWidth: 1, borderTopColor: colors.border, padding: spacing.md },
 });

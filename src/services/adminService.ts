@@ -24,8 +24,9 @@ export interface AdminStats {
 /**
  * Fetch a school's dashboard stats in parallel.
  * Uses `getCountFromServer` (Firestore count aggregation) for efficiency.
+ * Returns null if any count fails.
  */
-export async function getAdminStats(schoolId: string): Promise<AdminStats> {
+export async function getAdminStats(schoolId: string): Promise<AdminStats | null> {
     try {
         const bySchool = where('schoolId', '==', schoolId);
         const [
@@ -54,13 +55,7 @@ export async function getAdminStats(schoolId: string): Promise<AdminStats> {
         };
     } catch (err) {
         logger.error('getAdminStats error:', err);
-        return {
-            totalUsers: 0,
-            activeProducts: 0,
-            pendingReports: 0,
-            totalTransactions: 0,
-            completedTransactions: 0,
-            pendingExternals: 0,
-        };
+        // null (no ceros): la pantalla muestra un error en vez de cifras falsas
+        return null;
     }
 }
