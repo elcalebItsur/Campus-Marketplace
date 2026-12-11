@@ -8,7 +8,7 @@ import { typography } from '@/theme/typography';
 import { spacing } from '@/theme/tokens';
 import { AppButton } from '@/components/ui/AppButton';
 import { AppInput } from '@/components/ui/AppInput';
-import { AuthShell, AuthError, AuthLink } from '@/components/auth/AuthShell';
+import { AuthShell, AuthError, AuthLink, AuthInlineLink } from '@/components/auth/AuthShell';
 import { useGoogleSignIn } from '@/hooks/useGoogleSignIn';
 
 export default function Login() {
@@ -112,6 +112,10 @@ export default function Login() {
                         returnKeyType="done"
                         onSubmitEditing={handleEmailLogin}
                         autoCorrect={false}
+                    />
+                    <AuthInlineLink
+                        label="¿Olvidaste tu contraseña?"
+                        onPress={() => router.push({ pathname: '/auth/reset-password', params: { email: email.trim(), from: 'login' } })}
                     />
                     <AppButton title="Iniciar sesión" onPress={handleEmailLogin} loading={isLoading} />
                     {google.available ? (

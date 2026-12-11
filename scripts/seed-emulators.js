@@ -65,6 +65,8 @@ const PRODUCTS = [
 async function upsertAuthUser({ email, displayName }) {
     try {
         const existing = await auth.getUserByEmail(email);
+        // Restaura la contraseña de prueba (p. ej. después de probar "recuperar contraseña")
+        await auth.updateUser(existing.uid, { password: PASSWORD, displayName });
         return existing.uid;
     } catch {
         const created = await auth.createUser({ email, password: PASSWORD, displayName });

@@ -107,6 +107,21 @@ export function AuthLink({ icon, label, onPress }: { icon: IconName; label: stri
     );
 }
 
+/** Enlace de texto alineado a la derecha, bajo un campo (p. ej. "¿Olvidaste tu contraseña?"). */
+export function AuthInlineLink({ label, onPress }: { label: string; onPress: () => void }) {
+    return (
+        <Pressable
+            onPress={onPress}
+            accessibilityRole="link"
+            style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+                styles.inlineLink, (hovered || pressed) && styles.linkActive,
+            ]}
+        >
+            <Text style={styles.inlineLinkText}>{label}</Text>
+        </Pressable>
+    );
+}
+
 const styles = StyleSheet.create({
     root: { flex: 1, backgroundColor: colors.background },
     scroll: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: spacing.lg },
@@ -136,5 +151,7 @@ const styles = StyleSheet.create({
     errorText: { ...typography.presets.caption, fontSize: 14, color: colors.error, flex: 1 },
     link: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44, borderRadius: radius.sm, paddingHorizontal: spacing.xs },
     linkActive: { backgroundColor: colors.primaryTint },
+    inlineLink: { alignSelf: 'flex-end', minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.xs, borderRadius: radius.sm, marginTop: -spacing.sm, marginBottom: spacing.sm },
+    inlineLinkText: { fontSize: 14, fontFamily: fontFor('600'), fontWeight: '600', color: colors.primary, textDecorationLine: 'underline' },
     linkText: { flex: 1, fontSize: 15, fontFamily: fontFor('500'), fontWeight: '500', color: colors.primary },
 });

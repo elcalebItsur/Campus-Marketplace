@@ -6,7 +6,8 @@ import {
   User as FirebaseUser,
   GoogleAuthProvider,
   signInWithCredential,
-  signInWithPopup
+  signInWithPopup,
+  sendPasswordResetEmail,
 } from 'firebase/auth';
 import { doc, setDoc, getDoc, onSnapshot } from 'firebase/firestore';
 import { auth, db } from '../config/firebase';
@@ -206,4 +207,37 @@ export function subscribeToAuthChanges(callback: (user: User | null) => void): (
       callback(null);
     });
   });
+}
+
+/**
+ * Envía el correo para restablecer la contraseña (personas externas y administradores;
+ * alumnos y docentes entran con Google y no la necesitan).
+ * Por seguridad no dice si el correo tiene cuenta: Firebase responde igual en ambos casos
+ * cuando la protección contra enumeración está activa, y aquí se trata igual "user-not-found".
+ */
+export async function requestPasswordReset(email: string): Promise<{ success: boolean; error?: string }> {
+  const clean = email.trim();
+  if (!isValidEmailFormat(clean)) {
+    return { success: false, error: 'Revisa el correo; debe verse como nombre@dominio.com.' };
+  }
+  try {
+    auth.languageCode = 'es';
+    await sendPasswordResetEmail(auth, clean);
+    return { success: true };
+  } catch (e: any) {
+    const code = e?.code || 'unknown';
+    // Sin cuenta: se responde igual que con cuenta para no revelar qué correos existen
+    if (code === 'auth/user-not-found') return { success: true };
+    logger.error('requestPasswordReset error:', code);
+    if (code === 'auth/invalid-email') {
+      return { success: false, error: 'Revisa el correo; debe verse como nombre@dominio.com.' };
+    }
+    if (code === 'auth/too-many-requests') {
+      return { success: false, error: 'Pediste demasiados correos seguidos. Espera unos minutos e inténtalo de nuevo.' };
+    }
+    if (code === 'auth/network-request-failed') {
+      return { success: false, error: 'No hay conexión. Revisa tu internet e inténtalo de nuevo.' };
+    }
+    return { success: false, error: 'No se pudo enviar el correo. Inténtalo de nuevo en un momento.' };
+  }
 }
