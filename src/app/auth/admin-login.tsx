@@ -1,30 +1,28 @@
 import React, { useState, useRef, useCallback } from 'react';
-import {
-    View, Text, StyleSheet, ScrollView,
-    TouchableOpacity, KeyboardAvoidingView, Platform, TextInput
-} from 'react-native';
+import { View, Text, StyleSheet, TextInput } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
-import { useAuth } from '@/context/AuthContext';
+import { Ionicons } from '@expo/vector-icons';
 import { colors } from '@/theme/colors';
 import { typography } from '@/theme/typography';
+import { radius, spacing } from '@/theme/tokens';
 import { AppButton } from '@/components/ui/AppButton';
 import { AppInput } from '@/components/ui/AppInput';
-import { Ionicons } from '@expo/vector-icons';
+import { AuthShell, AuthError, AuthLink } from '@/components/auth/AuthShell';
 import { loginAdmin } from '@/services/authService';
-import { fontFor } from '@/theme/fonts';
+import { isValidEmailFormat } from '@/utils/validators';
 
+/**
+ * Acceso para administración (de escuela o de plataforma). No exige correo institucional:
+ * el rol se asigna con scripts/schools.js. Tras entrar, el listener de sesión hace el resto.
+ */
 export default function AdminLogin() {
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
-    const [isLoadingLocal, setIsLoadingLocal] = useState(false);
-    
-    // We use context for state, but since we have a custom loginAdmin 
-    // that bypasses student validation, we'll call it directly or through a modified context.
-    // For simplicity, we'll use a direct call and then let the auth listener handle the rest.
+    const [emailError, setEmailError] = useState<string | undefined>();
+    const [loading, setLoading] = useState(false);
     const router = useRouter();
-
     const passwordRef = useRef<TextInput>(null);
 
     useFocusEffect(
@@ -33,226 +31,102 @@ export default function AdminLogin() {
             setPassword('');
             setShowPassword(false);
             setErrorMsg(null);
-            return () => {
-                passwordRef.current?.blur();
-            };
+            setEmailError(undefined);
+            return () => passwordRef.current?.blur();
         }, [])
     );
 
+    const checkEmail = () => {
+        if (email.trim() && !isValidEmailFormat(email.trim())) {
+            setEmailError('Revisa el correo; debe verse como nombre@dominio.com.');
+            return false;
+        }
+        setEmailError(undefined);
+        return true;
+    };
+
     const handleLogin = async () => {
-        if (!email || !password) return;
+        if (loading) return;
+        if (!email.trim() || !password) {
+            setErrorMsg('Escribe tu correo y tu contraseña.');
+            return;
+        }
+        if (!checkEmail()) return;
         setErrorMsg(null);
-        setIsLoadingLocal(true);
-        
+        setLoading(true);
         try {
             const { error } = await loginAdmin(email.trim(), password);
-            if (error) {
-                setErrorMsg(error);
-            } else {
-                // Auth listener in _layout will handle redirect to dashboard
-                // but we can also force it if needed.
-                router.replace('/admin/dashboard');
-            }
-        } catch (e) {
-            setErrorMsg('Ocurrió un error inesperado');
+            if (error) setErrorMsg(error);
+            else router.replace('/admin/dashboard');
+        } catch {
+            setErrorMsg('No se pudo iniciar sesión. Revisa tu conexión e intenta de nuevo.');
         } finally {
-            setIsLoadingLocal(false);
+            setLoading(false);
         }
     };
 
     return (
-        <KeyboardAvoidingView
-            style={styles.root}
-            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-            keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
+        <AuthShell
+            icon="shield-checkmark"
+            title="Administración"
+            tagline="Revisa reportes, aprueba a personas externas y consulta las cifras de tu escuela."
+            cardTitle="Acceso para administradores"
+            cardSubtitle="Solo cuentas con permiso de administración"
+            backTo="/auth/login"
         >
-            <ScrollView
-                contentContainerStyle={styles.scrollContent}
-                keyboardShouldPersistTaps="handled"
-                showsVerticalScrollIndicator={false}
-            >
-                {/* Header block */}
-                <View style={styles.header}>
-                    <View style={styles.decorCircle1} />
-                    <View style={styles.logoCircle}>
-                        <Ionicons name="shield-half" size={32} color="#fff" />
-                    </View>
-                    <Text style={styles.appName}>Acceso Admin</Text>
-                    <Text style={styles.appNameSub}>Panel de control</Text>
-                </View>
+            <AuthError message={errorMsg} />
 
-                {/* Card form */}
-                <View style={styles.form}>
-                    <View style={styles.formHeader}>
-                        <Text style={styles.formTitle}>Iniciar Sesión</Text>
-                        <Text style={styles.formSubtitle}>Solo personal autorizado</Text>
-                    </View>
+            <AppInput
+                label="Correo"
+                value={email}
+                onChangeText={(t) => { setEmail(t); if (emailError) setEmailError(undefined); }}
+                onBlur={checkEmail}
+                error={emailError}
+                placeholder="admin@escuela.edu.mx"
+                autoCapitalize="none"
+                keyboardType="email-address"
+                textContentType="emailAddress"
+                autoComplete="email"
+                leftIcon={<Ionicons name="mail-outline" size={18} color={colors.textMuted} />}
+                returnKeyType="next"
+                onSubmitEditing={() => passwordRef.current?.focus()}
+                autoCorrect={false}
+            />
+            <AppInput
+                ref={passwordRef}
+                label="Contraseña"
+                value={password}
+                onChangeText={setPassword}
+                placeholder="••••••••"
+                secureTextEntry={!showPassword}
+                textContentType={showPassword ? 'none' : 'password'}
+                autoComplete="current-password"
+                leftIcon={<Ionicons name="lock-closed-outline" size={18} color={colors.textMuted} />}
+                rightIcon={<Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={18} color={colors.textMuted} />}
+                onRightIconPress={() => setShowPassword((v) => !v)}
+                rightIconLabel={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                returnKeyType="done"
+                onSubmitEditing={handleLogin}
+                autoCorrect={false}
+            />
+            <AppButton title="Entrar al panel" onPress={handleLogin} loading={loading} />
 
-                    {errorMsg && (
-                        <View style={styles.errorContainer}>
-                            <Ionicons name="alert-circle" size={18} color={colors.error} />
-                            <Text style={styles.errorText}>{errorMsg}</Text>
-                        </View>
-                    )}
+            <View style={styles.note}>
+                <Ionicons name="information-circle-outline" size={18} color={colors.info} />
+                <Text style={styles.noteText}>
+                    ¿Necesitas acceso? Lo asigna quien administra la plataforma; no se puede solicitar desde la app.
+                </Text>
+            </View>
 
-                    <AppInput
-                        label="Correo Electrónico"
-                        value={email}
-                        onChangeText={setEmail}
-                        placeholder="admin@ejemplo.com"
-                        autoCapitalize="none"
-                        keyboardType="email-address"
-                        textContentType="emailAddress"
-                        autoComplete="email"
-                        leftIcon={<Ionicons name="mail-outline" size={18} color={colors.textMuted} />}
-                        returnKeyType="next"
-                        onSubmitEditing={() => passwordRef.current?.focus()}
-                        blurOnSubmit={false}
-                        autoCorrect={false}
-                    />
-
-                    <AppInput
-                        ref={passwordRef}
-                        label="Contraseña"
-                        value={password}
-                        onChangeText={setPassword}
-                        placeholder="••••••••"
-                        secureTextEntry={!showPassword}
-                        textContentType={showPassword ? 'none' : 'password'}
-                        autoComplete={showPassword ? 'off' : 'password'}
-                        leftIcon={<Ionicons name="lock-closed-outline" size={18} color={colors.textMuted} />}
-                        rightIcon={
-                            <Ionicons
-                                name={showPassword ? 'eye-off-outline' : 'eye-outline'}
-                                size={18}
-                                color={colors.textMuted}
-                            />
-                        }
-                        onRightIconPress={() => setShowPassword(v => !v)}
-                        returnKeyType="done"
-                        onSubmitEditing={handleLogin}
-                        autoCorrect={false}
-                    />
-
-                    <AppButton
-                        title="Entrar al Panel"
-                        onPress={handleLogin}
-                        loading={isLoadingLocal}
-                        style={styles.loginBtn}
-                        variant="primary"
-                    />
-
-                    <TouchableOpacity 
-                        style={styles.backBtn}
-                        onPress={() => router.back()}
-                    >
-                        <Text style={styles.backBtnText}>Volver al inicio</Text>
-                    </TouchableOpacity>
-                </View>
-            </ScrollView>
-        </KeyboardAvoidingView>
+            <View style={styles.alt}>
+                <AuthLink icon="log-in-outline" label="Entrar como alumno o docente" onPress={() => router.replace('/auth/login')} />
+            </View>
+        </AuthShell>
     );
 }
 
 const styles = StyleSheet.create({
-    root: {
-        flex: 1,
-        backgroundColor: colors.background,
-    },
-    scrollContent: {
-        flexGrow: 1,
-        justifyContent: 'center',
-        padding: 24,
-    },
-    header: {
-        backgroundColor: colors.warning, // Gold/Warning for admin
-        borderRadius: 24,
-        alignItems: 'center',
-        paddingVertical: 32,
-        marginBottom: 24,
-        overflow: 'hidden',
-        elevation: 6,
-        shadowColor: colors.warning,
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.2,
-        shadowRadius: 10,
-    },
-    decorCircle1: {
-        position: 'absolute',
-        top: -20,
-        right: -20,
-        width: 100,
-        height: 100,
-        borderRadius: 50,
-        backgroundColor: 'rgba(255,255,255,0.1)',
-    },
-    logoCircle: {
-        width: 64,
-        height: 64,
-        borderRadius: 20,
-        backgroundColor: 'rgba(255,255,255,0.2)',
-        justifyContent: 'center',
-        alignItems: 'center',
-        marginBottom: 12,
-    },
-    appName: {
-        fontSize: 24,
-        fontWeight: 'bold',
-        fontFamily: fontFor('bold'),
-        color: '#fff',
-    },
-    appNameSub: {
-        fontSize: 12,
-        fontFamily: fontFor(),
-        color: 'rgba(255,255,255,0.8)',
-        letterSpacing: 2,
-    },
-    form: {
-        backgroundColor: colors.surface,
-        borderRadius: 20,
-        padding: 24,
-        elevation: 4,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.1,
-        shadowRadius: 8,
-    },
-    formHeader: {
-        marginBottom: 24,
-    },
-    formTitle: {
-        ...typography.presets.sectionTitle,
-        color: colors.text,
-        marginBottom: 4,
-    },
-    formSubtitle: {
-        ...typography.presets.caption,
-        color: colors.textMuted,
-    },
-    errorContainer: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        backgroundColor: colors.errorLight,
-        padding: 12,
-        borderRadius: 12,
-        marginBottom: 20,
-        gap: 8,
-    },
-    errorText: {
-        ...typography.presets.caption,
-        color: colors.error,
-        flex: 1,
-    },
-    loginBtn: {
-        marginTop: 8,
-    },
-    backBtn: {
-        marginTop: 20,
-        alignItems: 'center',
-    },
-    backBtnText: {
-        ...typography.presets.bodyMedium,
-        color: colors.textMuted,
-        textDecorationLine: 'underline',
-    },
+    note: { flexDirection: 'row', gap: spacing.sm, backgroundColor: colors.infoLight, padding: spacing.md, borderRadius: radius.sm, marginTop: spacing.lg },
+    noteText: { ...typography.presets.caption, fontSize: 14, color: colors.text, flex: 1 },
+    alt: { marginTop: spacing.lg, paddingTop: spacing.md, borderTopWidth: 1, borderTopColor: colors.border },
 });
