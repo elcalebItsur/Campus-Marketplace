@@ -20,10 +20,15 @@ function RootLayoutNav() {
 
         const inAuthGroup = segments[0] === '(auth)' || (segments[0] === 'auth'); // Handle both cases just in case
         const onStatusScreen = segments[0] === 'account-status';
+        // loginAdmin inicia sesión antes de revisar el rol: esa pantalla navega por su cuenta
+        // (al panel o se queda con el error), así que aquí no se redirige.
+        const onAdminLogin = inAuthGroup && (segments as string[])[1] === 'admin-login';
 
         if (!user) {
             // Not logged in → login
             if (!inAuthGroup) router.replace('/auth/login');
+        } else if (onAdminLogin) {
+            return;
         } else if (access !== 'active') {
             // Pending / rejected / suspended / expired → explain why instead of failing on every request
             if (!onStatusScreen) router.replace('/account-status');
@@ -84,7 +89,9 @@ function RootLayoutNav() {
             >
                 <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
                 <Stack.Screen name="auth/login" options={{ headerShown: false }} />
-                <Stack.Screen name="auth/register" options={{ title: 'Crear cuenta' }} />
+                <Stack.Screen name="auth/register" options={{ headerShown: false, title: 'Crear cuenta' }} />
+                <Stack.Screen name="auth/admin-login" options={{ headerShown: false, title: 'Acceso para administradores' }} />
+                <Stack.Screen name="profile/edit" options={{ title: 'Editar perfil' }} />
                 <Stack.Screen name="products/[id]" options={{ title: 'Producto' }} />
                 <Stack.Screen name="products/my-products" options={{ title: 'Mis publicaciones' }} />
                 <Stack.Screen name="chat/[chatId]" options={{ headerShown: true }} />

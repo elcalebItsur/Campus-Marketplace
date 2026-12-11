@@ -156,16 +156,16 @@ export default function ProfileScreen() {
                     <Text style={styles.email}>Cuenta externa · vigente {daysUntil(user.expiresAt)} días más</Text>
                 )}
                 
-                {user.major && (
+                {user.major ? (
                     <View style={styles.majorBadge}>
                         <Ionicons name="school" size={12} color="rgba(255,255,255,0.9)" />
                         <Text style={styles.majorText}>{user.major}</Text>
                     </View>
-                )}
+                ) : null}
                 
-                {user.bio && (
+                {user.bio ? (
                     <Text style={styles.bio} numberOfLines={2}>{user.bio}</Text>
-                )}
+                ) : null}
             </View>
 
             {/* Stats row */}
