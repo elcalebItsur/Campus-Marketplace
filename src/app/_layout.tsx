@@ -90,6 +90,7 @@ function RootLayoutNav() {
                 <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
                 <Stack.Screen name="auth/login" options={{ headerShown: false }} />
                 <Stack.Screen name="auth/register" options={{ headerShown: false, title: 'Crear cuenta' }} />
+                <Stack.Screen name="auth/reset-password" options={{ headerShown: false, title: 'Recuperar contraseña' }} />
                 <Stack.Screen name="auth/admin-login" options={{ headerShown: false, title: 'Acceso para administradores' }} />
                 <Stack.Screen name="profile/edit" options={{ title: 'Editar perfil' }} />
                 <Stack.Screen name="products/[id]" options={{ title: 'Producto' }} />

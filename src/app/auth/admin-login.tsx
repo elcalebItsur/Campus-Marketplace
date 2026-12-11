@@ -7,7 +7,7 @@ import { typography } from '@/theme/typography';
 import { radius, spacing } from '@/theme/tokens';
 import { AppButton } from '@/components/ui/AppButton';
 import { AppInput } from '@/components/ui/AppInput';
-import { AuthShell, AuthError, AuthLink } from '@/components/auth/AuthShell';
+import { AuthShell, AuthError, AuthLink, AuthInlineLink } from '@/components/auth/AuthShell';
 import { loginAdmin } from '@/services/authService';
 import { isValidEmailFormat } from '@/utils/validators';
 
@@ -109,7 +109,11 @@ export default function AdminLogin() {
                 onSubmitEditing={handleLogin}
                 autoCorrect={false}
             />
-            <AppButton title="Entrar al panel" onPress={handleLogin} loading={loading} />
+            <AuthInlineLink
+                        label="¿Olvidaste tu contraseña?"
+                        onPress={() => router.push({ pathname: '/auth/reset-password', params: { email: email.trim(), from: 'admin' } })}
+                    />
+                    <AppButton title="Entrar al panel" onPress={handleLogin} loading={loading} />
 
             <View style={styles.note}>
                 <Ionicons name="information-circle-outline" size={18} color={colors.info} />
