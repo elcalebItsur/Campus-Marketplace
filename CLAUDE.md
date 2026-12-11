@@ -24,12 +24,16 @@ npm run deploy:rules      # publish firestore.rules to the Firebase project (nee
 npm run emulators         # local Auth + Firestore emulators (leave running)
 npm run seed:emulators    # sample school, users (password demo1234), products and a chat
 npm run web:emulators     # web app wired to the emulators (no .env needed)
+npm run go                # Expo Go on a phone with the real Firebase project (.env)
+npm run emulators:lan     # emulators listening on the LAN (0.0.0.0) so a phone can reach them
+npm run go:emulators      # Expo Go wired to the LAN emulators (detects this PC's IP; --host <ip> to override)
 node scripts/schools.js   # manage schools/domains/admin roles (needs GOOGLE_APPLICATION_CREDENTIALS); see file header
 ```
 
 - Copy `.env.template` to `.env` and fill in the `EXPO_PUBLIC_FIREBASE_*` values. `src/config/firebase.ts` reads them.
 - Jest only picks up `**/__tests__/**/*.test.ts`. Tests cover pure modules in `src/utils/` and `src/theme/` (including a WCAG contrast check of the palette). Code that imports Firebase or React Native isn't unit-tested.
 - To review UI changes, use the emulator workflow above: seeded accounts are listed in `scripts/seed-emulators.js`.
+- Expo Go: phone and PC on the same Wi-Fi; allow ports 8081, 9099 and 8080 through the PC firewall. Google sign-in doesn't work in Expo Go (the login screen falls back to email and password there). Check native bundling with `npx expo export --platform android --platform ios`.
 - Vercel deploys with `npm run build:web` and serves from `dist`, with SPA rewrites and a strict CSP in `vercel.json`. If a new external origin is added (APIs, images, scripts), the CSP must be updated or the web build will block it.
 
 ## Architecture
@@ -77,7 +81,8 @@ node scripts/schools.js   # manage schools/domains/admin roles (needs GOOGLE_APP
 - Font is Archivo, loaded in `_layout.tsx`. On native each weight is its own family, so every text style needs `fontFamily: fontFor(weight)` next to `fontWeight`, or a `typography.presets` spread.
 - Use `AppButton` / `AppInput` (they handle hover, focus, pressed, disabled, loading and error states). Interactive elements need `accessibilityRole` and a label; icon-only buttons need `accessibilityLabel`.
 - Copy is sentence case (no all-caps labels, no Title Case, no emojis in UI). Format money with `formatPrice` (never `toFixed`) and conditions with `constants/products.ts`.
-- Tab screens on Android/mobile web sit under a floating bar: pad the end of their scroll with `useTabBarSpace()`. Respect `useReducedMotion()` for decorative animation.
+- Navigation is one floating glass tab bar on every platform (`components/navigation/FloatingTabBar`, passed as `tabBar` in `(tabs)/_layout.tsx`); desktop web uses the sidebar. Tab screens pad the end of their scroll with `useTabBarSpace()`; stack screens with `useBottomSpace()`. Respect `useReducedMotion()` for decorative animation.
+- Safe areas: always use the real insets from `react-native-safe-area-context` (works on web via `viewport-fit=cover`). Status bar is dark on white everywhere (iOS PWA uses `apple-mobile-web-app-status-bar-style: default`, `theme-color` is white), so screen headers are white.
 - PWA: `public/` (manifest, icon) isn't copied by the Expo export, so `scripts/postbuild.js` copies it into `dist/` and injects manifest, apple-touch-icon, viewport, and safe-area CSS into `dist/index.html`. Keep that in sync with the `<Head>` block in `src/app/_layout.tsx` and with `src/app/+html.tsx`.
 
 **Ignore:** `src_backup/`, `scripts_backup/` (except as reference), `.gitignore_backup`, and the `docs/` presentation and report files are legacy or academic material, not part of the build (`docs/design/` is current).

@@ -19,3 +19,11 @@ describe('formatDayLabel', () => {
         expect(formatDayLabel(new Date(2025, 0, 3), today)).toMatch(/2025/);
     });
 });
+
+describe('formatRelativeTime', () => {
+    const { formatRelativeTime } = require('@/utils/date');
+    const now = new Date(2026, 11, 10, 12, 0, 0);
+    it('menos de un minuto', () => expect(formatRelativeTime(new Date(2026, 11, 10, 11, 59, 30), now)).toBe('Ahora'));
+    it('minutos', () => expect(formatRelativeTime(new Date(2026, 11, 10, 11, 55), now)).toBe('Hace 5 min'));
+    it('horas', () => expect(formatRelativeTime(new Date(2026, 11, 10, 9, 0), now)).toBe('Hace 3 h'));
+});

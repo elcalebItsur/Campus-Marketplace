@@ -71,6 +71,10 @@ Archivo 400 / 500 / 600 / 700 / 800. **En nativo, cada peso es una familia disti
 | `ProductCard` | default, hover (borde), pressed, focus | etiqueta dorada de precio; `accessibilityLabel` con título, precio, categoría y vendedor |
 | `GlassSurface` | — | solo capas flotantes |
 | `SkeletonCard` | loading | sin animación con "reducir movimiento" |
+| `FloatingTabBar` | default, activo (fondo `primaryTint`), hover, pressed, focus, badge | la misma barra en iOS, Android, Expo Go, navegador y PWA; `role=tab` con "N sin leer" en la etiqueta; se oculta con el teclado abierto |
+| `ProductForm` | por campo: focus, error al salir del campo; resumen de errores al enviar; error del servidor conserva lo escrito | compartido por Publicar y Editar; validación pura en `utils/productForm.ts` (con pruebas) |
+| `SegmentedControl` | default, hover, seleccionado, focus | pestañas cortas dentro de una pantalla (`role=tab`); `stretch` en móvil |
+| `EmptyState` | neutral, error | qué pasa, por qué y la siguiente acción |
 
 ### Behaves → componente (UI UX Behaves)
 
@@ -79,7 +83,10 @@ Archivo 400 / 500 / 600 / 700 / 800. **En nativo, cada peso es una familia disti
 | `page.loading` | `SkeletonCard` en grilla; `ActivityIndicator` con etiqueta en pantallas sin grilla |
 | `page.empty` | ícono + título + siguiente paso ("Sé el primero en publicar algo") |
 | `page.error` | `cloud-offline` + qué pasó + botón "Intentar de nuevo" |
-| `field.invalid` | `AppInput error`: borde rojo, ícono y texto, en región viva |
+| `field.invalid` | `AppInput error`: borde rojo, ícono y texto, en región viva; se valida al salir del campo y al enviar, y mientras escribe solo se quita |
+| `form.errorSummary` | `ProductForm`: resumen arriba con enlaces que llevan al campo |
+| `form.submitFailed` | banner con la causa, "Tus datos siguen aquí" y botón "Intentar de nuevo" |
+| `form.dirtyGuard` | Editar publicación pregunta "¿Descartar cambios?" al salir sin guardar |
 | `field.focus` | borde `borderFocus` + halo `focusRing` |
 | `action.processing` | `AppButton loading` (spinner + texto, `busy`) |
 | `action.destructive` | `showConfirm` con verbo explícito ("Cerrar sesión", "Eliminar") |
@@ -88,7 +95,9 @@ Archivo 400 / 500 / 600 / 700 / 800. **En nativo, cada peso es una familia disti
 ## Plantillas de pantalla
 
 - **Header de stack:** blanco, sin sombra, título en `text` 17/700, flecha en `primary`. Títulos en sentence case ("Mis publicaciones").
-- **Pestañas (Android y web móvil):** barra flotante de cristal a 10 px del borde. Las pantallas de pestaña dejan `useTabBarSpace()` de espacio al final del scroll. En iOS se usa la barra nativa y en escritorio la barra lateral.
+- **Pestañas (iOS, Android, Expo Go, navegador móvil y PWA):** una sola barra flotante de cristal (`components/navigation/FloatingTabBar`), 8 px por encima del indicador de inicio o la barra de gestos (12 px si no hay), respetando los insets laterales y con ancho máximo de 520 en tablet. Las pantallas de pestaña dejan `useTabBarSpace()` al final del scroll. En escritorio (web > 800 px) la navegación es la barra lateral. Ya no se usa `NativeTabs` (experimental y distinto en cada plataforma).
+- **Pantallas de pila:** dejan `useBottomSpace()` al final del scroll para no quedar bajo el indicador de inicio (Android edge-to-edge, iPhone, PWA).
+- **Áreas seguras:** se usan siempre los insets reales de `react-native-safe-area-context` (en web salen de `env(safe-area-inset-*)` gracias a `viewport-fit=cover`). La barra de estado es oscura sobre blanco en todas las plataformas: `StatusBar style="dark"`, `theme-color` blanco y, en la PWA de iOS, `apple-mobile-web-app-status-bar-style: default` (el sistema dibuja la barra y el contenido empieza debajo, nada queda tapado por la isla dinámica). Por eso los encabezados son blancos, incluida la cabecera de Inicio. No se fuerzan valores fijos (antes 59/34 px).
 - **Acción principal en móvil:** si la acción principal de una pantalla quedaría bajo el pliegue, va en una barra fija de cristal (ver detalle de producto).
 - **Ancho máximo:** `layout.maxContentWidth` (1200) para listas y `maxFormWidth` (560) para formularios y hojas.
 

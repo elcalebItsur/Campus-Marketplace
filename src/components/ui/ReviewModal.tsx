@@ -233,7 +233,6 @@ const styles = StyleSheet.create({
     label: {
         ...typography.presets.label,
         color: colors.textSecondary,
-        textTransform: 'uppercase',
         letterSpacing: 0.8,
         marginBottom: 10,
     },

@@ -42,8 +42,8 @@
       "shortName": "MKTITSUR",
       "description": "Compra y vende productos dentro de la comunidad estudiantil del ITSUR. Libros, electrónica, ropa y más.",
       "lang": "es",
-      "themeColor": "#003366",
-      "backgroundColor": "#F0F4F8",
+      "themeColor": "#FFFFFF",
+      "backgroundColor": "#F2F4F7",
       "bundler": "metro",
       "config": {
         "pwa": {

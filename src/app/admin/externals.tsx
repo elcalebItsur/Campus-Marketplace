@@ -24,22 +24,26 @@ import { colors } from '@/theme/colors';
 import { typography } from '@/theme/typography';
 import { AppButton } from '@/components/ui/AppButton';
 import { fontFor } from '@/theme/fonts';
+import { radius, spacing } from '@/theme/tokens';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { SegmentedControl } from '@/components/ui/SegmentedControl';
+import { useBottomSpace } from '@/hooks/useBottomSpace';
 
 type Tab = 'pending' | 'active' | 'attention';
 
 const TABS: { key: Tab; label: string }[] = [
     { key: 'pending', label: 'Pendientes' },
     { key: 'active', label: 'Activos' },
-    { key: 'attention', label: 'Requieren atención' },
+    { key: 'attention', label: 'Atención' },
 ];
 
-const STATE_LABEL: Record<AccessState, { text: string; color: string }> = {
-    active: { text: 'Activo', color: colors.success },
-    pending: { text: 'Pendiente', color: colors.warning },
-    rejected: { text: 'Rechazado', color: colors.textMuted },
-    suspended: { text: 'Suspendido', color: colors.error },
-    reported: { text: 'Bloqueado por reportes', color: colors.error },
-    expired: { text: 'Vencido', color: colors.warning },
+const STATE_LABEL: Record<AccessState, { text: string; color: string; bg: string }> = {
+    active: { text: 'Activo', color: colors.success, bg: colors.successLight },
+    pending: { text: 'Pendiente', color: colors.warning, bg: colors.warningLight },
+    rejected: { text: 'Rechazado', color: colors.textSecondary, bg: colors.backgroundAlt },
+    suspended: { text: 'Suspendido', color: colors.error, bg: colors.errorLight },
+    reported: { text: 'Bloqueado por reportes', color: colors.error, bg: colors.errorLight },
+    expired: { text: 'Vencido', color: colors.warning, bg: colors.warningLight },
 };
 
 function tabOf(state: AccessState): Tab | null {
@@ -62,7 +66,8 @@ function ValidityPicker({ value, onChange }: { value: number; onChange: (d: numb
                     style={[styles.chip, value === o.days && styles.chipActive]}
                     onPress={() => onChange(o.days)}
                     accessibilityRole="radio"
-                    accessibilityState={{ selected: value === o.days }}
+                    accessibilityState={{ checked: value === o.days }}
+                    aria-checked={value === o.days}
                 >
                     <Text style={[styles.chipText, value === o.days && styles.chipTextActive]}>{o.label}</Text>
                 </TouchableOpacity>
@@ -82,7 +87,7 @@ function ExternalCard({ external, admin }: { external: User; admin: User }) {
         setBusy(true);
         const { success, error } = await action();
         setBusy(false);
-        if (!success) showAlert('Error', error ?? 'No se pudo completar la acción');
+        if (!success) showAlert('No se pudo completar', error ?? 'Intenta de nuevo en un momento.');
     };
 
     const loadId = async () => {
@@ -125,7 +130,7 @@ function ExternalCard({ external, admin }: { external: User; admin: User }) {
                     <Text style={styles.name}>{external.displayName}</Text>
                     <Text style={styles.meta}>{external.email}{external.phoneNumber ? ` · ${external.phoneNumber}` : ''}</Text>
                 </View>
-                <View style={[styles.badge, { backgroundColor: STATE_LABEL[state].color + '1A' }]}>
+                <View style={[styles.badge, { backgroundColor: STATE_LABEL[state].bg }]}>
                     <Text style={[styles.badgeText, { color: STATE_LABEL[state].color }]}>{STATE_LABEL[state].text}</Text>
                 </View>
             </View>
@@ -206,6 +211,7 @@ function Fact({ icon, text, color }: { icon: React.ComponentProps<typeof Ionicon
 export default function AdminExternalsScreen() {
     const { user } = useAuth();
     const router = useRouter();
+    const bottomSpace = useBottomSpace();
     const [externals, setExternals] = useState<User[] | null>(null);
     const [tab, setTab] = useState<Tab>('pending');
 
@@ -229,34 +235,33 @@ export default function AdminExternalsScreen() {
 
     return (
         <View style={styles.root}>
-            <View style={styles.tabs} accessibilityRole="tablist">
-                {TABS.map((t) => (
-                    <TouchableOpacity
-                        key={t.key}
-                        style={[styles.tab, tab === t.key && styles.tabActive]}
-                        onPress={() => setTab(t.key)}
-                        accessibilityRole="tab"
-                        accessibilityState={{ selected: tab === t.key }}
-                    >
-                        <Text style={[styles.tabText, tab === t.key && styles.tabTextActive]}>
-                            {t.label}{byTab[t.key].length > 0 ? ` (${byTab[t.key].length})` : ''}
-                        </Text>
-                    </TouchableOpacity>
-                ))}
+            <View style={styles.top}>
+                <SegmentedControl
+                    stretch
+                    accessibilityLabel="Estado de las personas externas"
+                    value={tab}
+                    onChange={setTab}
+                    options={TABS.map((t) => ({
+                        key: t.key,
+                        label: `${t.label}${byTab[t.key].length > 0 ? ` (${byTab[t.key].length})` : ''}`,
+                    }))}
+                />
             </View>
             <FlatList
-                contentContainerStyle={styles.content}
+                contentContainerStyle={[styles.content, { paddingBottom: bottomSpace }, externals !== null && byTab[tab].length === 0 && { flexGrow: 1 }]}
                 data={byTab[tab]}
                 keyExtractor={(e) => e.id}
                 renderItem={({ item }) => <ExternalCard external={item} admin={user} />}
                 ListEmptyComponent={
                     externals === null
                         ? <ActivityIndicator color={colors.primary} style={{ marginTop: 32 }} />
-                        : <Text style={styles.empty}>
-                            {tab === 'pending' && 'No hay solicitudes por revisar.'}
-                            {tab === 'active' && 'No hay personas externas activas.'}
-                            {tab === 'attention' && 'Nada requiere atención.'}
-                        </Text>
+                        : <EmptyState
+                            icon={tab === 'pending' ? 'person-add-outline' : tab === 'active' ? 'people-outline' : 'shield-checkmark-outline'}
+                            title={tab === 'pending' ? 'No hay solicitudes por revisar' : tab === 'active' ? 'No hay personas externas activas' : 'Nada requiere atención'}
+                            body={tab === 'pending' ? 'Cuando alguien se registre con una invitación, aparecerá aquí para que lo apruebes.' : undefined}
+                            actionLabel={tab === 'pending' ? 'Invitar a alguien' : undefined}
+                            onAction={tab === 'pending' ? () => router.push('/invitations') : undefined}
+                        />
                 }
             />
         </View>
@@ -265,13 +270,9 @@ export default function AdminExternalsScreen() {
 
 const styles = StyleSheet.create({
     root: { flex: 1, backgroundColor: colors.background },
-    tabs: { flexDirection: 'row', backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border },
-    tab: { flex: 1, paddingVertical: 14, alignItems: 'center', borderBottomWidth: 2, borderBottomColor: 'transparent' },
-    tabActive: { borderBottomColor: colors.warning },
-    tabText: { ...typography.presets.caption, color: colors.textMuted, fontWeight: '600', fontFamily: fontFor('600') },
-    tabTextActive: { color: colors.text },
-    content: { padding: 16, paddingBottom: 40, maxWidth: 720, width: '100%', alignSelf: 'center' },
-    card: { backgroundColor: colors.surface, borderRadius: 16, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: colors.border },
+    top: { width: '100%', maxWidth: 720, alignSelf: 'center', paddingHorizontal: spacing.lg, paddingTop: spacing.lg },
+    content: { padding: spacing.lg, maxWidth: 720, width: '100%', alignSelf: 'center' },
+    card: { backgroundColor: colors.surface, borderRadius: radius.md, padding: spacing.lg, marginBottom: spacing.md, borderWidth: 1, borderColor: colors.border },
     cardHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
     name: { ...typography.presets.bodyMedium, color: colors.text },
     meta: { ...typography.presets.caption, color: colors.textMuted, marginTop: 2 },
@@ -282,18 +283,17 @@ const styles = StyleSheet.create({
     factText: { ...typography.presets.caption, color: colors.textSecondary },
     idBtn: {
         flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-        marginTop: 14, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceAlt,
+        marginTop: 14, minHeight: 44, padding: 12, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.surface,
     },
     idBtnText: { ...typography.presets.bodyMedium, color: colors.primary },
-    idImage: { width: '100%', height: 220, marginTop: 14, borderRadius: 12, backgroundColor: colors.backgroundAlt },
+    idImage: { width: '100%', height: 220, marginTop: 14, borderRadius: radius.sm, backgroundColor: colors.backgroundAlt },
     fieldLabel: { ...typography.presets.caption, color: colors.textSecondary, marginTop: 14, marginBottom: 8, fontWeight: '600', fontFamily: fontFor('600') },
     chips: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
-    chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+    chip: { paddingHorizontal: 14, minHeight: 40, justifyContent: 'center', borderRadius: radius.pill, borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.surface },
     chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-    chipText: { ...typography.presets.caption, color: colors.textSecondary, fontWeight: '600', fontFamily: fontFor('600') },
-    chipTextActive: { color: '#fff' },
+    chipText: { ...typography.presets.label, color: colors.text },
+    chipTextActive: { color: colors.textOnDark },
     row: { flexDirection: 'row', gap: 10, marginTop: 14 },
     flexBtn: { flex: 1 },
     hint: { ...typography.presets.caption, color: colors.textSecondary, marginTop: 12, lineHeight: 18 },
-    empty: { ...typography.presets.body, color: colors.textMuted, textAlign: 'center', marginTop: 32 },
 });

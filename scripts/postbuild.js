@@ -83,7 +83,7 @@ function enhanceIndexHtml() {
     <!-- PWA Meta Tags -->
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="Marketplace">`;
         html = html.replace('</head>', pwaMeta + '\n  </head>');
         console.log('✅ Injected PWA meta tags');
@@ -109,31 +109,24 @@ function enhanceIndexHtml() {
     }
 
     // --- Enhance CSS with safe-area styles ---
-    if (!html.includes('safe-area-inset-top')) {
+    if (!html.includes('PWA: fondo y áreas seguras')) {
         const safeAreaCSS = `
-      /* ─── PWA Safe Area & Background ─────────────────────── */
+      /* ─── PWA: fondo y áreas seguras ─────────────────────────
+         Barra de estado del sistema en modo "default" (texto oscuro sobre blanco),
+         así que el fondo de html/body es blanco como los encabezados. Los insets
+         reales llegan a la app vía env(safe-area-inset-*) (viewport-fit=cover). */
       html, body {
         overscroll-behavior: none;
         -webkit-overflow-scrolling: touch;
-        background-color: #003366;
+        background-color: #FFFFFF;
       }
       body {
         padding: 0;
         margin: 0;
-        touch-action: pan-y;
+        -webkit-tap-highlight-color: transparent;
       }
       #root {
-        background-color: #F0F4F8;
-      }
-      @supports (padding-top: env(safe-area-inset-top)) {
-        body {
-          background-color: #003366;
-        }
-      }
-      @media (display-mode: standalone) {
-        body {
-          background-color: #003366;
-        }
+        background-color: #F2F4F7;
       }`;
         // Insert before </style>
         html = html.replace('</style>', safeAreaCSS + '\n    </style>');

@@ -3,7 +3,7 @@
  * y ve si ya se usaron. Quien invita aparece en la solicitud que revisa el admin.
  */
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, Share, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, Share, ActivityIndicator, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/context/AuthContext';
 import { Invitation } from '@/types/invitation';
@@ -15,6 +15,9 @@ import { INVITATION_VALID_DAYS } from '@/constants/externals';
 import { colors } from '@/theme/colors';
 import { typography } from '@/theme/typography';
 import { AppButton } from '@/components/ui/AppButton';
+import { radius, spacing } from '@/theme/tokens';
+import { useBottomSpace } from '@/hooks/useBottomSpace';
+import { useToast } from '@/context/ToastContext';
 
 type InvitationState = 'used' | 'expired' | 'open';
 
@@ -28,6 +31,8 @@ export default function InvitationsScreen() {
     const { user, school } = useAuth();
     const [invitations, setInvitations] = useState<Invitation[] | null>(null);
     const [creating, setCreating] = useState(false);
+    const bottomSpace = useBottomSpace();
+    const { showToast } = useToast();
 
     useEffect(() => {
         if (!user) return;
@@ -48,7 +53,7 @@ export default function InvitationsScreen() {
         const { code, error } = await createInvitation(user);
         setCreating(false);
         if (error || !code) {
-            showAlert('Error', error ?? 'No se pudo crear la invitación');
+            showAlert('No se pudo crear el código', error ?? 'Intenta de nuevo en un momento.');
             return;
         }
         shareCode(code);
@@ -58,7 +63,8 @@ export default function InvitationsScreen() {
         const ok = await showConfirm('Cancelar invitación', `El código ${formatInvitationCode(inv.code)} dejará de funcionar.`, 'Cancelar invitación', 'Volver');
         if (!ok) return;
         const { error } = await revokeInvitation(inv.code);
-        if (error) showAlert('Error', error);
+        if (error) showAlert('No se pudo cancelar', error);
+        else showToast('Invitación cancelada', 'success');
     };
 
     const renderItem = ({ item }: { item: Invitation }) => {
@@ -76,15 +82,15 @@ export default function InvitationsScreen() {
                 </View>
                 {state === 'open' && (
                     <View style={styles.cardActions}>
-                        <TouchableOpacity onPress={() => shareCode(item.code)} style={styles.iconBtn} accessibilityLabel="Compartir código">
+                        <TouchableOpacity onPress={() => shareCode(item.code)} style={styles.iconBtn} accessibilityRole="button" accessibilityLabel={`Compartir código ${formatInvitationCode(item.code)}`}>
                             <Ionicons name="share-outline" size={20} color={colors.primary} />
                         </TouchableOpacity>
-                        <TouchableOpacity onPress={() => handleRevoke(item)} style={styles.iconBtn} accessibilityLabel="Cancelar invitación">
+                        <TouchableOpacity onPress={() => handleRevoke(item)} style={styles.iconBtn} accessibilityRole="button" accessibilityLabel={`Cancelar invitación ${formatInvitationCode(item.code)}`}>
                             <Ionicons name="trash-outline" size={20} color={colors.error} />
                         </TouchableOpacity>
                     </View>
                 )}
-                {state === 'used' && <Ionicons name="checkmark-circle" size={22} color={colors.success} />}
+                {state === 'used' && <Ionicons name="checkmark-circle" size={22} color={colors.success} accessibilityLabel="Usada" />}
             </View>
         );
     };
@@ -92,7 +98,7 @@ export default function InvitationsScreen() {
     return (
         <FlatList
             style={styles.root}
-            contentContainerStyle={styles.content}
+            contentContainerStyle={[styles.content, { paddingBottom: bottomSpace }]}
             data={invitations ?? []}
             keyExtractor={(i) => i.code}
             renderItem={renderItem}
@@ -110,7 +116,7 @@ export default function InvitationsScreen() {
                         title="Generar código"
                         onPress={handleCreate}
                         loading={creating}
-                        icon={<Ionicons name="add" size={20} color="#fff" />}
+                        icon={<Ionicons name="add" size={20} color={colors.textOnDark} />}
                         style={styles.createBtn}
                     />
                     {invitations && invitations.length > 0 && <Text style={styles.sectionTitle}>Mis invitaciones</Text>}
@@ -119,7 +125,7 @@ export default function InvitationsScreen() {
             ListEmptyComponent={
                 invitations === null
                     ? <ActivityIndicator color={colors.primary} style={{ marginTop: 24 }} />
-                    : <Text style={styles.empty}>Aún no has invitado a nadie.</Text>
+                    : <Text style={styles.empty}>Aún no has invitado a nadie. Los códigos que generes aparecerán aquí.</Text>
             }
         />
     );
@@ -127,20 +133,23 @@ export default function InvitationsScreen() {
 
 const styles = StyleSheet.create({
     root: { flex: 1, backgroundColor: colors.background },
-    content: { padding: 20, paddingBottom: 40, maxWidth: 640, width: '100%', alignSelf: 'center' },
-    infoBox: { flexDirection: 'row', gap: 10, backgroundColor: colors.infoLight, borderRadius: 12, padding: 14, marginBottom: 16 },
-    infoText: { ...typography.presets.caption, color: colors.textSecondary, flex: 1, lineHeight: 18 },
-    createBtn: { marginBottom: 8 },
-    sectionTitle: { ...typography.presets.bodyMedium, color: colors.textSecondary, marginTop: 20, marginBottom: 10, textTransform: 'uppercase', letterSpacing: 0.8 },
+    content: { padding: spacing.lg, maxWidth: 640, width: '100%', alignSelf: 'center' },
+    infoBox: { flexDirection: 'row', gap: spacing.sm, backgroundColor: colors.infoLight, borderRadius: radius.sm, padding: spacing.md, marginBottom: spacing.lg },
+    infoText: { ...typography.presets.caption, color: colors.text, fontSize: 14, flex: 1, lineHeight: 20 },
+    createBtn: { marginBottom: spacing.sm },
+    sectionTitle: { ...typography.presets.label, color: colors.textSecondary, marginTop: spacing.xl, marginBottom: spacing.sm },
     card: {
-        flexDirection: 'row', alignItems: 'center', gap: 12,
-        backgroundColor: colors.surface, borderRadius: 14, padding: 16, marginBottom: 10,
+        flexDirection: 'row', alignItems: 'center', gap: spacing.md,
+        backgroundColor: colors.surface, borderRadius: radius.md, padding: spacing.lg, marginBottom: spacing.sm,
         borderWidth: 1, borderColor: colors.border,
     },
     cardMain: { flex: 1 },
-    code: { fontSize: 18, fontWeight: '700', letterSpacing: 1.5, color: colors.text, fontFamily: 'monospace' },
-    cardSub: { ...typography.presets.caption, color: colors.textMuted, marginTop: 4 },
+    code: {
+        fontSize: 18, fontWeight: '700', letterSpacing: 1.5, color: colors.text,
+        fontFamily: Platform.select({ ios: 'Menlo', android: 'monospace', default: 'ui-monospace, Menlo, Consolas, monospace' }),
+    },
+    cardSub: { ...typography.presets.caption, color: colors.textSecondary, marginTop: 4 },
     cardActions: { flexDirection: 'row', gap: 4 },
-    iconBtn: { padding: 8 },
-    empty: { ...typography.presets.body, color: colors.textMuted, textAlign: 'center', marginTop: 24 },
+    iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm },
+    empty: { ...typography.presets.body, color: colors.textSecondary, textAlign: 'center', marginTop: spacing.xl },
 });

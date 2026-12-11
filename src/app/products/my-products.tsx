@@ -1,197 +1,134 @@
-import React, { useEffect, useState } from 'react';
-import {
-    View, FlatList, StyleSheet, ActivityIndicator,
-    Text, TouchableOpacity, RefreshControl, Platform, useWindowDimensions
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import React, { useEffect, useMemo, useState } from 'react';
+import { View, StyleSheet, ScrollView, Pressable, Platform } from 'react-native';
+import { useRouter, Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
 import { Product } from '@/types/product';
 import { subscribeToMyProducts } from '@/services/productService';
 import { ProductCard } from '@/components/product/ProductCard';
+import { SkeletonCard } from '@/components/ui/SkeletonCard';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { colors } from '@/theme/colors';
-import { typography } from '@/theme/typography';
+import { layout, spacing } from '@/theme/tokens';
 import { useAuth } from '@/context/AuthContext';
-import { fontFor } from '@/theme/fonts';
+import { useBottomSpace } from '@/hooks/useBottomSpace';
+
+type Filter = 'all' | 'active' | 'sold';
+const FILTERS: { key: Filter; label: string }[] = [
+    { key: 'all', label: 'Todas' },
+    { key: 'active', label: 'Activas' },
+    { key: 'sold', label: 'Vendidas' },
+];
+const GAP = 12;
+
+const isActive = (p: Product) => !p.status || p.status === 'active' || p.status === 'reserved';
 
 export default function MyProductsScreen() {
     const [products, setProducts] = useState<Product[]>([]);
     const [loading, setLoading] = useState(true);
-    const [refreshing, setRefreshing] = useState(false);
+    const [filter, setFilter] = useState<Filter>('all');
+    const [gridWidth, setGridWidth] = useState(0);
     const { user } = useAuth();
     const router = useRouter();
-    const insets = useSafeAreaInsets();
-    const { width } = useWindowDimensions();
-    const isMobileWeb = Platform.OS === 'web' && width <= 800;
+    const bottomSpace = useBottomSpace();
 
     useEffect(() => {
         if (!user) return;
-        
         setLoading(true);
-        const unsubscribe = subscribeToMyProducts(user.id, user.schoolId, (data) => {
-            setProducts(data);
+        return subscribeToMyProducts(user.id, user.schoolId, (data) => {
+            setProducts(data.filter((p) => p.status !== 'deleted'));
             setLoading(false);
         });
-
-        return () => unsubscribe();
     }, [user]);
 
-    const loadMyProducts = async () => {
-        // No longer used for main loading, subscription handles it.
-        setRefreshing(true);
-        await new Promise(r => setTimeout(r, 800));
-        setRefreshing(false);
-    };
+    const counts = useMemo(() => ({
+        all: products.length,
+        active: products.filter(isActive).length,
+        sold: products.filter((p) => p.status === 'sold').length,
+    }), [products]);
 
-    const handleRefresh = async () => {
-        setRefreshing(true);
-        await loadMyProducts();
-        setRefreshing(false);
-    };
+    const visible = products.filter((p) => filter === 'all' || (filter === 'active' ? isActive(p) : p.status === 'sold'));
+
+    const numColumns = Math.min(4, Math.max(2, Math.floor((gridWidth + GAP) / 170)));
+    const cardWidth = gridWidth ? (gridWidth - (numColumns - 1) * GAP) / numColumns : undefined;
+
+    const newButton = (
+        <Pressable
+            onPress={() => router.push('/(tabs)/publish')}
+            accessibilityRole="button"
+            accessibilityLabel="Publicar algo nuevo"
+            hitSlop={8}
+            style={({ pressed }) => [styles.headerBtn, pressed && { opacity: 0.6 }]}
+        >
+            <Ionicons name="add" size={24} color={colors.primary} />
+        </Pressable>
+    );
 
     return (
         <View style={styles.root}>
-            {/* Summary bar */}
-            <View style={styles.summaryBar}>
-                <View style={styles.summaryItem}>
-                    <Text style={styles.summaryValue}>{products.length}</Text>
-                    <Text style={styles.summaryLabel}>Total</Text>
-                </View>
-                <View style={styles.summaryItem}>
-                    <Text style={styles.summaryValue}>
-                        {products.filter(p => p.status === 'active' || !p.status).length}
-                    </Text>
-                    <Text style={styles.summaryLabel}>Activos</Text>
-                </View>
-                <View style={styles.summaryItem}>
-                    <Text style={styles.summaryValue}>
-                        {products.filter(p => p.status === 'sold').length}
-                    </Text>
-                    <Text style={styles.summaryLabel}>Vendidos</Text>
-                </View>
-            </View>
+            <Stack.Screen options={{ title: 'Mis publicaciones', headerRight: () => newButton }} />
+            <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: bottomSpace }]}>
+                <View style={styles.container}>
+                    <SegmentedControl
+                        accessibilityLabel="Filtrar publicaciones"
+                        options={FILTERS.map((f) => ({ key: f.key, label: `${f.label} (${loading ? '…' : counts[f.key]})` }))}
+                        value={filter}
+                        onChange={setFilter}
+                    />
 
-            {loading ? (
-                <View style={styles.center}>
-                    <ActivityIndicator size="large" color={colors.primary} />
-                    <Text style={styles.loadingText}>Cargando tus publicaciones...</Text>
-                </View>
-            ) : products.length === 0 ? (
-                <View style={styles.center}>
-                    <Text style={styles.emptyEmoji}>📋</Text>
-                    <Text style={styles.emptyTitle}>Sin publicaciones</Text>
-                    <Text style={styles.emptySubtitle}>
-                        Aún no has publicado ningún producto.
-                    </Text>
-                    <TouchableOpacity
-                        style={styles.publishCTA}
-                        onPress={() => router.push('/(tabs)/publish')}
-                        activeOpacity={0.8}
+                    <View
+                        onLayout={({ nativeEvent }) => {
+                            const w = Math.round(nativeEvent.layout.width);
+                            setGridWidth((c) => (c === w ? c : w));
+                        }}
                     >
-                        <Ionicons name="add-circle-outline" size={18} color="#fff" />
-                        <Text style={styles.publishCTAText}>Publicar ahora</Text>
-                    </TouchableOpacity>
+                        {loading ? (
+                            <View style={styles.grid}>
+                                {Array.from({ length: numColumns * 2 }).map((_, i) => (
+                                    <SkeletonCard key={i} numColumns={numColumns} cardWidth={cardWidth} />
+                                ))}
+                            </View>
+                        ) : products.length === 0 ? (
+                            <EmptyState
+                                icon="pricetags-outline"
+                                title="Aún no publicas nada"
+                                body="Lo que publiques aparece aquí para que lo edites o lo marques como vendido."
+                                actionLabel="Publicar algo"
+                                onAction={() => router.push('/(tabs)/publish')}
+                            />
+                        ) : visible.length === 0 ? (
+                            <EmptyState
+                                icon={filter === 'sold' ? 'bag-check-outline' : 'pricetag-outline'}
+                                title={filter === 'sold' ? 'Todavía no vendes nada' : 'No tienes publicaciones activas'}
+                                body={filter === 'sold' ? 'Cuando confirmes una venta en un chat, aparecerá aquí.' : 'Publica algo para que la comunidad lo vea.'}
+                                actionLabel="Ver todas"
+                                onAction={() => setFilter('all')}
+                            />
+                        ) : (
+                            <View style={styles.grid}>
+                                {visible.map((item) => (
+                                    <ProductCard
+                                        key={item.id}
+                                        product={item}
+                                        showStatus
+                                        numColumns={numColumns}
+                                        cardWidth={cardWidth}
+                                        onPress={() => router.push(`/products/${item.id}`)}
+                                    />
+                                ))}
+                            </View>
+                        )}
+                    </View>
                 </View>
-            ) : (
-                <FlatList
-                    data={products}
-                    renderItem={({ item }) => (
-                        <ProductCard
-                            product={item}
-                            showStatus
-                            onPress={() => router.push(`/products/${item.id}`)}
-                        />
-                    )}
-                    keyExtractor={item => item.id}
-                    numColumns={2}
-                    contentContainerStyle={[
-                        styles.list,
-                        { paddingBottom: isMobileWeb ? Math.max(insets.bottom, 24) : 24 }
-                    ]}
-                    columnWrapperStyle={styles.columnWrapper}
-                    refreshControl={
-                        <RefreshControl
-                            refreshing={refreshing}
-                            onRefresh={handleRefresh}
-                            tintColor={colors.primary}
-                        />
-                    }
-                    showsVerticalScrollIndicator={false}
-                />
-            )}
+            </ScrollView>
         </View>
     );
 }
 
 const styles = StyleSheet.create({
-    root: {
-        flex: 1,
-        backgroundColor: colors.background,
-    },
-    summaryBar: {
-        flexDirection: 'row',
-        backgroundColor: colors.surface,
-        paddingVertical: 16,
-        justifyContent: 'space-around',
-        borderBottomWidth: 1,
-        borderBottomColor: colors.border,
-    },
-    summaryItem: { alignItems: 'center' },
-    summaryValue: {
-        fontSize: 22,
-        fontWeight: '800',
-        fontFamily: fontFor('800'),
-        color: colors.primary,
-    },
-    summaryLabel: {
-        ...typography.presets.caption,
-        color: colors.textSecondary,
-        marginTop: 2,
-    },
-    list: {
-        paddingHorizontal: 12,
-        paddingTop: 14,
-        paddingBottom: 24,
-    },
-    columnWrapper: {
-        justifyContent: 'space-between',
-    },
-    center: {
-        flex: 1,
-        justifyContent: 'center',
-        alignItems: 'center',
-        gap: 10,
-    },
-    loadingText: {
-        ...typography.presets.caption,
-        color: colors.textMuted,
-        marginTop: 8,
-    },
-    emptyEmoji: { fontSize: 52, fontFamily: fontFor() },
-    emptyTitle: {
-        ...typography.presets.sectionTitle,
-        color: colors.text,
-    },
-    emptySubtitle: {
-        ...typography.presets.body,
-        color: colors.textSecondary,
-        textAlign: 'center',
-        paddingHorizontal: 40,
-    },
-    publishCTA: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 8,
-        backgroundColor: colors.primary,
-        paddingHorizontal: 24,
-        paddingVertical: 12,
-        borderRadius: 12,
-        marginTop: 8,
-    },
-    publishCTAText: {
-        color: '#fff',
-        fontWeight: '700',
-        fontSize: 15,
-        fontFamily: fontFor('700'),
-    },
+    root: { flex: 1, backgroundColor: colors.background },
+    scroll: { paddingTop: spacing.lg },
+    container: { width: '100%', maxWidth: layout.maxContentWidth, alignSelf: 'center', paddingHorizontal: spacing.lg, gap: spacing.lg },
+    headerBtn: { padding: spacing.xs, marginRight: Platform.OS === 'web' ? spacing.md : 0 },
+    grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
 });

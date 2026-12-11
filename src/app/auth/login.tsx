@@ -13,15 +13,23 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Google from 'expo-auth-session/providers/google';
 import * as WebBrowser from 'expo-web-browser';
 import { makeRedirectUri, Prompt } from 'expo-auth-session';
+import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { fontFor } from '@/theme/fonts';
 import { layout, radius, spacing } from '@/theme/tokens';
 
 // Permite que el auth flow se complete al regresar a la app
 WebBrowser.maybeCompleteAuthSession();
 
+// En Expo Go el inicio con Google nativo no funciona (necesita un build propio con su
+// esquema y client id). Ahí se entra con correo y contraseña.
+const IS_EXPO_GO = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
+// El hook de Google lanza un error si falta el client id de la plataforma; con este
+// marcador la pantalla se monta igual y el botón explica qué falta.
+const MISSING_CLIENT_ID = 'sin-configurar.apps.googleusercontent.com';
+
 export default function Login() {
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
-    const [showEmailLogin, setShowEmailLogin] = useState(false);
+    const [showEmailLogin, setShowEmailLogin] = useState(IS_EXPO_GO);
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
@@ -39,9 +47,9 @@ export default function Login() {
 
     const [request, response, promptAsync] = Google.useAuthRequest({
         // IMPORTANTE: Estos IDs deben ser DISTINTOS en tu .env
-        clientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
-        iosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID,
-        androidClientId: process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID,
+        clientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || MISSING_CLIENT_ID,
+        iosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID || MISSING_CLIENT_ID,
+        androidClientId: process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID || MISSING_CLIENT_ID,
         // Al usar 'makeRedirectUri' sin parámetros forzados, Expo decidirá si usar Proxy o no
         redirectUri,
         // Forzar selector de cuentas
@@ -108,8 +116,17 @@ export default function Login() {
             }
         } else {
             // En nativo usamos expo-auth-session
-            if (!request) {
-                setErrorMsg('Google Sign-In no está configurado. Agrega EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID a tu archivo .env');
+            if (IS_EXPO_GO) {
+                setErrorMsg('Google no está disponible en Expo Go. Entra con tu correo y contraseña.');
+                setShowEmailLogin(true);
+                return;
+            }
+            const platformId = Platform.OS === 'ios'
+                ? process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID
+                : process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID;
+            if (!request || !platformId) {
+                setErrorMsg('El inicio con Google no está configurado en esta versión. Entra con tu correo y contraseña.');
+                setShowEmailLogin(true);
                 return;
             }
             promptAsync();
