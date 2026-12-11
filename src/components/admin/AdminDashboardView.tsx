@@ -9,6 +9,7 @@ import { useAuth } from '@/context/AuthContext';
 import { colors } from '@/theme/colors';
 import { typography } from '@/theme/typography';
 import { getAdminStats, AdminStats } from '@/services/adminService';
+import { fontFor } from '@/theme/fonts';
 
 interface StatCardProps {
     icon: keyof typeof Ionicons.glyphMap;
@@ -192,5 +193,5 @@ const styles = StyleSheet.create({
         backgroundColor: colors.error, borderRadius: 12,
         minWidth: 24, height: 24, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 6,
     },
-    actionBadgeText: { color: '#fff', fontSize: 12, fontWeight: '700' },
+    actionBadgeText: { color: '#fff', fontSize: 12, fontWeight: '700', fontFamily: fontFor('700') },
 });

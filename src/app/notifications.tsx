@@ -18,6 +18,7 @@ import {
     markNotificationRead,
     markAllNotificationsRead,
 } from '@/services/notificationService';
+import { fontFor } from '@/theme/fonts';
 
 const TYPE_CONFIG: Record<NotificationType, { icon: keyof typeof Ionicons.glyphMap; color: string }> = {
     message: { icon: 'chatbubble-outline', color: colors.primary },
@@ -142,7 +143,7 @@ const styles = StyleSheet.create({
         backgroundColor: colors.primary + '10',
         borderBottomWidth: 1, borderBottomColor: colors.border,
     },
-    markAllText: { ...typography.presets.caption, color: colors.primary, fontWeight: '600' },
+    markAllText: { ...typography.presets.caption, color: colors.primary, fontWeight: '600', fontFamily: fontFor('600') },
 
     center: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12, padding: 32 },
     emptyTitle: { ...typography.presets.sectionTitle, color: colors.text },
@@ -159,9 +160,9 @@ const styles = StyleSheet.create({
     iconWrap: { width: 46, height: 46, borderRadius: 23, justifyContent: 'center', alignItems: 'center', flexShrink: 0 },
     textWrap: { flex: 1, gap: 2 },
     title: { ...typography.presets.bodyMedium, color: colors.text },
-    titleUnread: { fontWeight: '700' },
+    titleUnread: { fontWeight: '700', fontFamily: fontFor('700') },
     body: { ...typography.presets.caption, color: colors.textMuted, lineHeight: 18 },
-    time: { ...typography.presets.caption, color: colors.textMuted, fontSize: 11, marginTop: 2 },
+    time: { ...typography.presets.caption, color: colors.textMuted, fontSize: 12, marginTop: 2 },
     unreadDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.primary, flexShrink: 0 },
     separator: { height: 1, backgroundColor: colors.border },
 });

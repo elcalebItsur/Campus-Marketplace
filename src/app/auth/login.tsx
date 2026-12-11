@@ -13,6 +13,8 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Google from 'expo-auth-session/providers/google';
 import * as WebBrowser from 'expo-web-browser';
 import { makeRedirectUri, Prompt } from 'expo-auth-session';
+import { fontFor } from '@/theme/fonts';
+import { layout, radius, spacing } from '@/theme/tokens';
 
 // Permite que el auth flow se complete al regresar a la app
 WebBrowser.maybeCompleteAuthSession();
@@ -127,29 +129,22 @@ export default function Login() {
             >
                 {/* Header block */}
                 <View style={styles.header}>
-                    <View style={styles.decorCircle1} />
-                    <View style={styles.decorCircle2} />
-
                     <View style={styles.logoCircle}>
-                        <Ionicons name="storefront" size={32} color="#fff" />
+                        <Ionicons name="storefront" size={26} color={colors.primary} />
                     </View>
-                    <Text style={styles.appName}>Marketplace</Text>
-                    <Text style={styles.appNameSub}>Escolar</Text>
-                    <View style={styles.taglineRow}>
-                        <Ionicons name="school-outline" size={14} color="rgba(255,255,255,0.55)" />
-                        <Text style={styles.tagline}>Compra y vende en tu comunidad</Text>
-                    </View>
+                    <Text style={styles.appName} accessibilityRole="header">Marketplace escolar</Text>
+                    <Text style={styles.tagline}>Compra y vende libros, material y servicios con gente de tu escuela.</Text>
                 </View>
 
                 {/* Card form */}
                 <View style={styles.form}>
                     <View style={styles.formHeader}>
-                        <Text style={styles.formTitle}>Iniciar Sesión</Text>
-                        <Text style={styles.formSubtitle}>Accede con tu cuenta institucional</Text>
+                        <Text style={styles.formTitle} accessibilityRole="header">Iniciar sesión</Text>
+                        <Text style={styles.formSubtitle}>Usa tu correo institucional</Text>
                     </View>
 
                     {errorMsg && (
-                        <View style={styles.errorContainer}>
+                        <View style={styles.errorContainer} accessibilityLiveRegion="polite" aria-live="polite">
                             <Ionicons name="alert-circle" size={18} color={colors.error} />
                             <Text style={styles.errorText}>{errorMsg}</Text>
                         </View>
@@ -158,27 +153,21 @@ export default function Login() {
                     {!showEmailLogin ? (
                         <>
                             {/* Modo Google (principal) */}
-                            <View style={styles.infoBox}>
-                                <Ionicons name="information-circle-outline" size={18} color={colors.primary} />
-                                <Text style={styles.infoText}>
-                                    Usa tu cuenta institucional de Google para acceder al Marketplace.
-                                </Text>
-                            </View>
-
                             <AppButton
                                 title="Continuar con Google"
                                 onPress={handleGoogleLogin}
                                 loading={isLoading}
                                 variant="primary"
                                 style={styles.googleBtn}
-                                icon={<Ionicons name="logo-google" size={20} color="#fff" />}
+                                icon={<Ionicons name="logo-google" size={20} color={colors.textOnDark} />}
                             />
 
                             <TouchableOpacity
                                 style={styles.toggleBtn}
                                 onPress={() => { setShowEmailLogin(true); setErrorMsg(null); }}
+                                accessibilityRole="button"
                             >
-                                <Ionicons name="mail-outline" size={16} color={colors.textMuted} />
+                                <Ionicons name="mail-outline" size={16} color={colors.primary} />
                                 <Text style={styles.toggleBtnText}>Iniciar con correo y contraseña</Text>
                             </TouchableOpacity>
                         </>
@@ -186,7 +175,7 @@ export default function Login() {
                         <>
                             {/* Modo Email/Password */}
                             <AppInput
-                                label="Correo Institucional"
+                                label="Correo institucional"
                                 value={email}
                                 onChangeText={setEmail}
                                 placeholder="tu.correo@escuela.edu.mx"
@@ -219,13 +208,14 @@ export default function Login() {
                                     />
                                 }
                                 onRightIconPress={() => setShowPassword(v => !v)}
+                                rightIconLabel={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
                                 returnKeyType="done"
                                 onSubmitEditing={handleEmailLogin}
                                 autoCorrect={false}
                             />
 
                             <AppButton
-                                title="Iniciar Sesión"
+                                title="Iniciar sesión"
                                 onPress={handleEmailLogin}
                                 loading={isLoading}
                                 variant="primary"
@@ -235,25 +225,25 @@ export default function Login() {
                             <TouchableOpacity
                                 style={styles.toggleBtn}
                                 onPress={() => { setShowEmailLogin(false); setErrorMsg(null); }}
+                                accessibilityRole="button"
                             >
-                                <Ionicons name="logo-google" size={16} color={colors.textMuted} />
+                                <Ionicons name="logo-google" size={16} color={colors.primary} />
                                 <Text style={styles.toggleBtnText}>Usar Google en su lugar</Text>
                             </TouchableOpacity>
                         </>
                     )}
 
-                    <View style={styles.linkRow}>
+                    <View style={styles.altAccess}>
                         <Link href="/auth/register-external" asChild>
-                            <TouchableOpacity>
-                                <Text style={styles.linkAction}>¿No tienes correo institucional? Regístrate con invitación</Text>
+                            <TouchableOpacity style={styles.linkRow} accessibilityRole="link">
+                                <Ionicons name="ticket-outline" size={18} color={colors.primary} />
+                                <Text style={styles.linkAction}>¿Sin correo institucional? Regístrate con una invitación</Text>
                             </TouchableOpacity>
                         </Link>
-                    </View>
-
-                    <View style={styles.linkRow}>
                         <Link href="/auth/admin-login" asChild>
-                            <TouchableOpacity>
-                                <Text style={styles.linkAction}>Soy admin</Text>
+                            <TouchableOpacity style={styles.linkRow} accessibilityRole="link">
+                                <Ionicons name="shield-outline" size={18} color={colors.primary} />
+                                <Text style={styles.linkAction}>Acceso para administradores</Text>
                             </TouchableOpacity>
                         </Link>
                     </View>
@@ -272,6 +262,12 @@ export default function Login() {
 }
 
 const styles = StyleSheet.create({
+    altAccess: {
+        marginTop: spacing.lg,
+        paddingTop: spacing.md,
+        borderTopWidth: 1,
+        borderTopColor: colors.border,
+    },
     root: {
         flex: 1,
         backgroundColor: colors.background,
@@ -279,112 +275,79 @@ const styles = StyleSheet.create({
     scrollContent: {
         flexGrow: 1,
         justifyContent: 'center',
-        padding: 20,
-        paddingBottom: 40,
+        alignItems: 'center',
+        padding: spacing.lg,
+        paddingBottom: spacing.xxl,
     },
 
     /* ─── Header ──────────────────────────────────── */
     header: {
-        backgroundColor: colors.primary,
-        borderRadius: 28,
-        alignItems: 'center',
-        paddingVertical: 40,
-        paddingHorizontal: 24,
-        marginBottom: 24,
-        shadowColor: colors.primary,
-        shadowOffset: { width: 0, height: 10 },
-        shadowOpacity: 0.35,
-        shadowRadius: 20,
-        elevation: 10,
-        overflow: 'hidden',
-    },
-    decorCircle1: {
-        position: 'absolute',
-        top: -30,
-        right: -30,
-        width: 120,
-        height: 120,
-        borderRadius: 60,
-        backgroundColor: 'rgba(255,255,255,0.06)',
-    },
-    decorCircle2: {
-        position: 'absolute',
-        bottom: -20,
-        left: -20,
-        width: 90,
-        height: 90,
-        borderRadius: 45,
-        backgroundColor: 'rgba(255,255,255,0.04)',
+        width: '100%',
+        maxWidth: layout.maxFormWidth,
+        alignItems: 'flex-start',
+        paddingTop: spacing.xl,
+        paddingBottom: spacing.xl,
     },
     logoCircle: {
-        width: 72,
-        height: 72,
-        borderRadius: 20,
-        backgroundColor: 'rgba(255,255,255,0.18)',
-        borderWidth: 1.5,
-        borderColor: 'rgba(255,255,255,0.25)',
+        width: 48,
+        height: 48,
+        borderRadius: radius.sm,
+        backgroundColor: colors.accent,
         justifyContent: 'center',
         alignItems: 'center',
-        marginBottom: 14,
+        marginBottom: spacing.lg,
     },
     appName: {
-        fontSize: 26,
-        fontWeight: '800',
-        color: '#fff',
-        letterSpacing: -0.5,
-        lineHeight: 30,
-    },
-    appNameSub: {
-        fontSize: 14,
-        fontWeight: '700',
-        color: 'rgba(255,255,255,0.55)',
-        letterSpacing: 4,
-        textTransform: 'uppercase',
-        marginBottom: 10,
-    },
-    taglineRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
+        fontSize: 34,
+        fontFamily: fontFor('800'),
+        color: colors.primary,
+        letterSpacing: -0.8,
+        lineHeight: 38,
+        marginBottom: spacing.sm,
     },
     tagline: {
-        fontSize: 13,
-        color: 'rgba(255,255,255,0.55)',
-        fontWeight: '500',
+        fontSize: 16,
+        fontFamily: fontFor('400'),
+        color: colors.textSecondary,
+        lineHeight: 23,
+        maxWidth: 420,
     },
 
     /* ─── Form card ───────────────────────────────── */
     form: {
+        width: '100%',
+        maxWidth: layout.maxFormWidth,
         backgroundColor: colors.surface,
-        borderRadius: 22,
-        padding: 24,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 3 },
-        shadowOpacity: 0.08,
-        shadowRadius: 14,
-        elevation: 4,
-        marginBottom: 16,
+        borderRadius: radius.md,
+        borderWidth: 1,
+        borderColor: colors.border,
+        padding: spacing.xl,
+        marginBottom: spacing.lg,
     },
     formHeader: {
         marginBottom: 20,
     },
     formTitle: {
-        ...typography.presets.sectionTitle,
+        fontSize: 20,
+        fontFamily: fontFor('700'),
         color: colors.text,
         marginBottom: 4,
     },
     formSubtitle: {
         ...typography.presets.caption,
-        color: colors.textMuted,
+        fontSize: 14,
+        color: colors.textSecondary,
     },
     errorContainer: {
         flexDirection: 'row',
-        alignItems: 'center',
+        alignItems: 'flex-start',
         backgroundColor: colors.errorLight,
-        padding: 12,
-        borderRadius: 12,
-        marginBottom: 16,
-        gap: 8,
+        borderWidth: 1,
+        borderColor: colors.error,
+        padding: spacing.md,
+        borderRadius: radius.sm,
+        marginBottom: spacing.lg,
+        gap: spacing.sm,
     },
     errorText: {
         ...typography.presets.caption,
@@ -399,37 +362,24 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
         gap: 6,
-        paddingVertical: 10,
-        marginBottom: 4,
+        minHeight: 44,
     },
     toggleBtnText: {
-        ...typography.presets.caption,
-        color: colors.textMuted,
-        textDecorationLine: 'underline',
+        fontSize: 15,
+        fontFamily: fontFor('600'),
+        color: colors.primary,
     },
     linkRow: {
         flexDirection: 'row',
-        justifyContent: 'center',
-        marginTop: 10,
+        alignItems: 'center',
+        gap: spacing.sm,
+        minHeight: 44,
     },
     linkAction: {
-        ...typography.presets.bodyMedium,
-        color: colors.textMuted,
-        textDecorationLine: 'underline',
-    },
-    infoBox: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        backgroundColor: colors.infoLight, // Changed for better contrast
-        padding: 12,
-        borderRadius: 12,
-        marginBottom: 20,
-        gap: 10,
-    },
-    infoText: {
-        ...typography.presets.caption,
-        color: colors.info, // Changed for better contrast
         flex: 1,
+        fontSize: 15,
+        fontFamily: fontFor('500'),
+        color: colors.primary,
     },
 
     /* ─── Footer ──────────────────────────────────── */
@@ -441,7 +391,7 @@ const styles = StyleSheet.create({
     },
     footerNote: {
         ...typography.presets.caption,
-        color: colors.textMuted,
+        color: colors.textSecondary,
         textAlign: 'center',
     },
 });

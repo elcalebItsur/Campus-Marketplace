@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-    TouchableOpacity,
+    Pressable,
     Text,
     StyleSheet,
     ActivityIndicator,
@@ -8,171 +8,128 @@ import {
     TextStyle,
     View,
     Platform,
-    Animated,
+    StyleProp,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { colors } from '@/theme/colors';
 import { typography } from '@/theme/typography';
+import { fontFor } from '@/theme/fonts';
+import { focusRing, radius, spacing } from '@/theme/tokens';
 
 type Variant = 'primary' | 'secondary' | 'danger' | 'ghost' | 'accent';
+type Size = 'md' | 'sm';
 
 interface AppButtonProps {
     title: string;
     onPress: () => void;
     variant?: Variant;
+    size?: Size;
     loading?: boolean;
     disabled?: boolean;
-    style?: ViewStyle;
-    textStyle?: TextStyle;
+    style?: StyleProp<ViewStyle>;
+    textStyle?: StyleProp<TextStyle>;
     icon?: React.ReactNode;
     fullWidth?: boolean;
+    accessibilityLabel?: string;
+    accessibilityHint?: string;
 }
+
+// Flat: color sólido por variante; hover y pressed cambian el tono, sin escalas ni brillos.
+const PALETTE: Record<Variant, { bg: string; hover: string; pressed: string; text: string; border?: string; spinner: string }> = {
+    primary: { bg: colors.primary, hover: colors.primaryLight, pressed: colors.primaryDark, text: colors.textOnDark, spinner: colors.textOnDark },
+    accent: { bg: colors.accent, hover: '#F5B526', pressed: '#D99500', text: colors.primary, spinner: colors.primary },
+    danger: { bg: colors.error, hover: '#A12B2B', pressed: '#8C2424', text: colors.textOnDark, spinner: colors.textOnDark },
+    secondary: { bg: colors.surface, hover: colors.surfaceAlt, pressed: colors.backgroundAlt, text: colors.text, border: colors.borderStrong, spinner: colors.primary },
+    ghost: { bg: 'transparent', hover: colors.primaryTint, pressed: '#D5E1EE', text: colors.primary, spinner: colors.primary },
+};
 
 export const AppButton: React.FC<AppButtonProps> = ({
     title,
     onPress,
     variant = 'primary',
+    size = 'md',
     loading = false,
     disabled = false,
     style,
     textStyle,
     icon,
     fullWidth = true,
+    accessibilityLabel,
+    accessibilityHint,
 }) => {
     const isDisabled = disabled || loading;
-    const [isHovered, setIsHovered] = React.useState(false);
-    const scale = React.useRef(new Animated.Value(1)).current;
-
-    const handlePressIn = () => {
-        if (!isDisabled) {
-            Animated.spring(scale, { toValue: 0.97, useNativeDriver: true }).start();
-            if (Platform.OS !== 'web') {
-                Haptics.selectionAsync();
-            }
-        }
-    };
-
-    const handlePressOut = () => {
-        Animated.spring(scale, { toValue: isHovered ? 1.02 : 1, useNativeDriver: true }).start();
-    };
-
-    const handleHoverIn = () => {
-        if (Platform.OS === 'web' && !isDisabled) {
-            setIsHovered(true);
-            Animated.timing(scale, { toValue: 1.02, duration: 200, useNativeDriver: true }).start();
-        }
-    };
-
-    const handleHoverOut = () => {
-        if (Platform.OS === 'web' && !isDisabled) {
-            setIsHovered(false);
-            Animated.timing(scale, { toValue: 1, duration: 200, useNativeDriver: true }).start();
-        }
-    };
+    const p = PALETTE[variant];
 
     return (
-        <Animated.View style={{ transform: [{ scale }], width: fullWidth ? '100%' : 'auto' }}>
-            <TouchableOpacity
-                style={[
+        <Pressable
+            onPress={onPress}
+            onPressIn={() => {
+                if (!isDisabled && Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
+            }}
+            disabled={isDisabled}
+            accessibilityRole="button"
+            accessibilityLabel={accessibilityLabel ?? title}
+            accessibilityHint={accessibilityHint}
+            accessibilityState={{ disabled: isDisabled, busy: loading }}
+            style={(state) => {
+                const { pressed } = state;
+                const { hovered, focused } = state as typeof state & { hovered?: boolean; focused?: boolean };
+                return [
                     styles.base,
-                    styles[variant] as ViewStyle,
-                    isDisabled && styles.disabled,
-                    !fullWidth && styles.inline,
-                    isHovered && (styles[`${variant}Hover` as keyof typeof styles] as ViewStyle),
+                    size === 'sm' && styles.sm,
+                    fullWidth ? styles.full : styles.inline,
+                    { backgroundColor: pressed ? p.pressed : hovered ? p.hover : p.bg },
+                    p.border ? { borderWidth: 1, borderColor: p.border } : null,
+                    focused ? focusRing : null,
+                    isDisabled && !loading ? styles.disabled : null,
                     style,
-                ]}
-                onPress={onPress}
-                onPressIn={handlePressIn}
-                onPressOut={handlePressOut}
-                // @ts-ignore
-                onMouseEnter={handleHoverIn}
-                // @ts-ignore
-                onMouseLeave={handleHoverOut}
-                disabled={isDisabled}
-                activeOpacity={1}
-            >
+                ];
+            }}
+        >
+            <View style={styles.row}>
                 {loading ? (
-                    <ActivityIndicator color={variant === 'ghost' ? colors.primary : (variant === 'accent' ? colors.primaryDark : '#fff')} size="small" />
-                ) : (
-                    <View style={styles.row}>
-                        {icon && <View style={styles.iconSlot}>{icon}</View>}
-                        <Text style={[styles.text, styles[`${variant}Text` as keyof typeof styles] as TextStyle, textStyle]}>
-                            {title}
-                        </Text>
-                    </View>
-                )}
-            </TouchableOpacity>
-        </Animated.View>
+                    <ActivityIndicator color={p.spinner} size="small" />
+                ) : icon ? (
+                    <View>{icon}</View>
+                ) : null}
+                <Text style={[styles.text, size === 'sm' && styles.textSm, { color: p.text }, textStyle]} numberOfLines={1}>
+                    {title}
+                </Text>
+            </View>
+        </Pressable>
     );
 };
 
 const styles = StyleSheet.create({
     base: {
-        borderRadius: 12,
-        paddingVertical: 14,
-        paddingHorizontal: 24,
+        borderRadius: radius.sm,
+        paddingVertical: 13,
+        paddingHorizontal: spacing.xl,
         alignItems: 'center',
         justifyContent: 'center',
-        minHeight: 50,
+        minHeight: 48,
+        ...(Platform.OS === 'web' ? ({ transitionProperty: 'background-color, opacity', transitionDuration: '150ms', cursor: 'pointer' } as ViewStyle) : null),
     },
-    inline: {
-        alignSelf: 'flex-start',
+    sm: {
+        minHeight: 40,
+        paddingVertical: spacing.sm,
+        paddingHorizontal: spacing.lg,
     },
-    // Variants
-    primary: {
-        backgroundColor: colors.primary,
-    },
-    secondary: {
-        backgroundColor: colors.tagBg,
-        borderWidth: 1.5,
-        borderColor: colors.border,
-    },
-    danger: {
-        backgroundColor: colors.error,
-    },
-    ghost: {
-        backgroundColor: 'transparent',
-        borderWidth: 1.5,
-        borderColor: colors.primary,
-    },
-    accent: {
-        backgroundColor: colors.accent,
-    },
-    // Hover variants
-    primaryHover: {
-        backgroundColor: colors.primaryLight,
-    },
-    secondaryHover: {
-        backgroundColor: colors.background,
-    },
-    dangerHover: {
-        backgroundColor: '#C53030',
-    },
-    ghostHover: {
-        backgroundColor: colors.primary + '10',
-    },
-    accentHover: {
-        backgroundColor: '#ECC94B',
-    },
+    full: { alignSelf: 'stretch' },
+    inline: { alignSelf: 'flex-start' },
     disabled: {
-        opacity: 0.5,
+        opacity: 0.45,
+        ...(Platform.OS === 'web' ? ({ cursor: 'not-allowed' } as unknown as ViewStyle) : null),
     },
-    // Text
     text: {
         ...typography.presets.bodyMedium,
-        fontWeight: '600',
+        fontSize: 16,
+        fontFamily: fontFor('600'),
     },
-    primaryText: { color: '#fff' },
-    secondaryText: { color: colors.text },
-    dangerText: { color: '#fff' },
-    ghostText: { color: colors.primary },
-    accentText: { color: colors.primaryDark },
+    textSm: { fontSize: 14 },
     row: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 8,
-    },
-    iconSlot: {
-        marginRight: 4,
+        gap: spacing.sm,
     },
 });

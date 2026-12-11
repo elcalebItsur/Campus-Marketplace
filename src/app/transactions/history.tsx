@@ -20,6 +20,8 @@ import {
     updateTransactionStatus,
 } from '@/services/transactionService';
 import { createNotification } from '@/services/notificationService';
+import { fontFor } from '@/theme/fonts';
+import { formatPrice } from '@/utils/text';
 
 type Tab = 'sales' | 'purchases';
 
@@ -122,7 +124,7 @@ export default function TransactionHistoryScreen() {
                         <Text style={styles.cardTitle} numberOfLines={1}>{item.productTitle}</Text>
                         <Text style={styles.cardDate}>{formatDate(item.createdAt)}</Text>
                     </View>
-                    <Text style={styles.cardPrice}>${item.price.toFixed(2)}</Text>
+                    <Text style={styles.cardPrice}>{formatPrice(item.price)}</Text>
                 </View>
 
                 {/* Participants */}
@@ -256,7 +258,7 @@ const styles = StyleSheet.create({
     },
     tabActive: { borderBottomColor: colors.primary },
     tabText: { ...typography.presets.bodyMedium, color: colors.textMuted },
-    tabTextActive: { color: colors.primary, fontWeight: '700' },
+    tabTextActive: { color: colors.primary, fontWeight: '700', fontFamily: fontFor('700') },
 
     center: {
         flex: 1,
@@ -295,7 +297,7 @@ const styles = StyleSheet.create({
     cardMeta: { flex: 1 },
     cardTitle: { ...typography.presets.bodyMedium, color: colors.text },
     cardDate: { ...typography.presets.caption, color: colors.textMuted, marginTop: 2 },
-    cardPrice: { fontSize: 18, fontWeight: '800', color: colors.primary },
+    cardPrice: { fontSize: 18, fontWeight: '800', fontFamily: fontFor('800'), color: colors.primary },
     productThumb: {
         width: '100%',
         height: '100%',
@@ -322,7 +324,7 @@ const styles = StyleSheet.create({
         paddingVertical: 5,
         borderRadius: 20,
     },
-    statusText: { fontSize: 12, fontWeight: '700' },
+    statusText: { fontSize: 12, fontWeight: '700', fontFamily: fontFor('700') },
 
     confirmBtn: {
         flexDirection: 'row',
@@ -333,6 +335,6 @@ const styles = StyleSheet.create({
         paddingVertical: 6,
         borderRadius: 20,
     },
-    confirmBtnText: { color: '#fff', fontSize: 12, fontWeight: '700' },
+    confirmBtnText: { color: '#fff', fontSize: 12, fontWeight: '700', fontFamily: fontFor('700') },
     completedAt: { ...typography.presets.caption, color: colors.textMuted },
 });

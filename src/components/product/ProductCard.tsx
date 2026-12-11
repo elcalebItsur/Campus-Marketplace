@@ -1,19 +1,11 @@
-import React, { useRef } from 'react';
-import {
-    View,
-    Text,
-    Image,
-    StyleSheet,
-    TouchableOpacity,
-    Animated,
-    useWindowDimensions,
-    Platform,
-} from 'react-native';
+import React from 'react';
+import { View, Text, Image, StyleSheet, Pressable, useWindowDimensions, Platform, ViewStyle } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { Product } from '@/types/product';
 import { colors } from '@/theme/colors';
-import { typography } from '@/theme/typography';
-import { formatPrice } from '@/utils/text';
-import { Ionicons } from '@expo/vector-icons';
+import { fontFor } from '@/theme/fonts';
+import { focusRing, radius, spacing } from '@/theme/tokens';
+import { formatPrice, normalizeText } from '@/utils/text';
 import { UserAvatar } from '../ui/UserAvatar';
 
 interface ProductCardProps {
@@ -24,258 +16,172 @@ interface ProductCardProps {
     cardWidth?: number;
 }
 
-const CATEGORY_COLORS: Record<string, string> = {
-    libros: '#2B6CB0',
-    electronica: '#6B46C1',
-    ropa: '#C05621',
-    papeleria: '#276749',
-    servicios: '#B7791F',
-    otros: '#4A5568',
+const CATEGORY_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
+    libros: 'book-outline',
+    electronica: 'laptop-outline',
+    ropa: 'shirt-outline',
+    papeleria: 'pencil-outline',
+    servicios: 'construct-outline',
+    otros: 'cube-outline',
 };
 
-export const ProductCard: React.FC<ProductCardProps> = ({ 
-    product, 
-    onPress, 
-    showStatus = false,
-    numColumns = 2,
-    cardWidth: measuredCardWidth
-}) => {
-    const scale = useRef(new Animated.Value(1)).current;
-    const hoverScale = useRef(new Animated.Value(1)).current;
-    const [isHovered, setIsHovered] = React.useState(false);
+export function categoryIcon(category?: string): keyof typeof Ionicons.glyphMap {
+    return CATEGORY_ICONS[normalizeText(category ?? '')] ?? 'cube-outline';
+}
+
+const STATUS: Record<string, { label: string; bg: string; fg: string }> = {
+    active: { label: 'Activo', bg: colors.successLight, fg: colors.success },
+    sold: { label: 'Vendido', bg: colors.tagBg, fg: colors.textSecondary },
+    reserved: { label: 'Apartado', bg: colors.warningLight, fg: colors.warning },
+};
+
+/**
+ * Tarjeta de producto (Flat): superficie blanca, borde de 1px, sin sombra.
+ * La etiqueta dorada del precio es el elemento distintivo del sistema: dorado = dinero / vender.
+ */
+export const ProductCard: React.FC<ProductCardProps> = ({ product, onPress, showStatus = false, numColumns = 2, cardWidth: measured }) => {
     const { width } = useWindowDimensions();
-
-    // Responsive card width calculation
-    const horizontalPadding = 32; // Matching the 16px padding on each side of the list
-    const gap = 10;
-    const cardWidth = measuredCardWidth ?? (width - horizontalPadding - (numColumns - 1) * gap) / numColumns;
-
-    const handlePressIn = () => {
-        Animated.spring(scale, { toValue: 0.96, useNativeDriver: true, speed: 50 }).start();
-    };
-    const handlePressOut = () => {
-        Animated.spring(scale, { toValue: 1, useNativeDriver: true, speed: 50 }).start();
-    };
-
-    const handleHoverIn = () => {
-        if (Platform.OS === 'web') {
-            setIsHovered(true);
-            Animated.timing(hoverScale, { toValue: 1.02, duration: 200, useNativeDriver: true }).start();
-        }
-    };
-
-    const handleHoverOut = () => {
-        if (Platform.OS === 'web') {
-            setIsHovered(false);
-            Animated.timing(hoverScale, { toValue: 1, duration: 200, useNativeDriver: true }).start();
-        }
-    };
-
-    const categoryKey = product.category?.toLowerCase() || 'otros';
-    const catColor = CATEGORY_COLORS[categoryKey] || CATEGORY_COLORS['otros'];
+    const cardWidth = measured ?? (width - spacing.lg * 2 - (numColumns - 1) * 12) / numColumns;
     const imageUri = product.images?.[0];
-
-    const statusColor = product.status === 'sold' ? colors.error : colors.success;
-    const statusLabel = product.status === 'sold' ? 'Vendido' : 'Activo';
+    const hasImage = !!imageUri && (imageUri.startsWith('data:') || imageUri.startsWith('http'));
+    const status = STATUS[product.status];
+    const price = formatPrice(product.price);
 
     return (
-        <TouchableOpacity
+        <Pressable
             onPress={onPress}
-            onPressIn={handlePressIn}
-            onPressOut={handlePressOut}
-            // @ts-ignore - Web only props
-            onMouseEnter={handleHoverIn}
-            onMouseLeave={handleHoverOut}
-            activeOpacity={1}
+            accessibilityRole="link"
+            accessibilityLabel={`${product.title}, ${price}, ${product.category}, vende ${product.sellerName}${showStatus && status ? `, ${status.label}` : ''}`}
+            style={(state) => {
+                const { hovered, focused } = state as typeof state & { hovered?: boolean; focused?: boolean };
+                return [
+                    styles.card,
+                    { width: cardWidth },
+                    hovered && styles.cardHover,
+                    state.pressed && styles.cardPressed,
+                    focused && focusRing,
+                ];
+            }}
         >
-            <Animated.View 
-                style={[
-                    styles.card, 
-                    { 
-                        width: cardWidth, 
-                        transform: [{ scale: Animated.multiply(scale, hoverScale) }],
-                        shadowOpacity: isHovered ? 0.15 : 0.08,
-                        elevation: isHovered ? 8 : 4,
-                        borderColor: isHovered ? colors.primary + '40' : colors.border,
-                    }
-                ]}
-            >
-                {/* Image / Fallback */}
-                <View style={styles.imageContainer}>
-                    {imageUri && (imageUri.startsWith('data:') || imageUri.startsWith('http')) ? (
-                        <Image source={{ uri: imageUri }} style={styles.image} resizeMode="cover" />
-                    ) : (
-                        <View style={[styles.imageFallback, { backgroundColor: catColor }]}>
-                            <Ionicons
-                                name={getCategoryIcon(categoryKey)}
-                                size={44}
-                                color="rgba(255,255,255,0.85)"
-                            />
-                        </View>
-                    )}
-                    {/* Price badge */}
-                    <View style={styles.priceBadge}>
-                        <Text style={styles.priceText}>{formatPrice(product.price)}</Text>
+            <View style={styles.imageContainer}>
+                {hasImage ? (
+                    <Image source={{ uri: imageUri }} style={styles.image} resizeMode="cover" accessibilityIgnoresInvertColors />
+                ) : (
+                    <View style={styles.imageFallback}>
+                        <Ionicons name={categoryIcon(product.category)} size={40} color={colors.primary} />
                     </View>
-                    {/* Status badge (only in My Products) */}
-                    {showStatus && (
-                        <View style={[styles.statusBadge, { backgroundColor: statusColor }]}>
-                            <Text style={styles.statusText}>{statusLabel}</Text>
-                        </View>
-                    )}
+                )}
+                {showStatus && status && (
+                    <View style={[styles.statusBadge, { backgroundColor: status.bg }]}>
+                        <Text style={[styles.statusText, { color: status.fg }]}>{status.label}</Text>
+                    </View>
+                )}
+            </View>
+
+            <View style={styles.content}>
+                <View style={styles.priceTag}>
+                    <Text style={styles.priceText}>{price}</Text>
                 </View>
-
-                {/* Content */}
-                <View style={styles.content}>
-                    {/* Category pill */}
-                    <View style={[styles.categoryPill, { backgroundColor: catColor + '20', borderColor: catColor + '40' }]}>
-                        <Ionicons name={getCategoryIcon(categoryKey)} size={10} color={catColor} />
-                        <Text style={[styles.categoryText, { color: catColor }]}>
-                            {product.category}
-                        </Text>
-                    </View>
-
-                    <Text style={styles.title} numberOfLines={2}>
-                        {product.title}
-                    </Text>
-
-                    {/* Seller row */}
-                    <View style={styles.sellerRow}>
-                        <UserAvatar 
-                            userId={product.sellerId} 
-                            userName={product.sellerName} 
-                            size={20} 
-                        />
-                        <Text style={styles.sellerName} numberOfLines={1}>
-                            {product.sellerName}
-                        </Text>
-                    </View>
+                <Text style={styles.title} numberOfLines={2}>
+                    {product.title}
+                </Text>
+                <View style={styles.metaRow}>
+                    <Ionicons name={categoryIcon(product.category)} size={14} color={colors.textMuted} />
+                    <Text style={styles.metaText} numberOfLines={1}>{product.category}</Text>
                 </View>
-            </Animated.View>
-        </TouchableOpacity>
+                <View style={styles.sellerRow}>
+                    <UserAvatar userId={product.sellerId} userName={product.sellerName} size={20} />
+                    <Text style={styles.sellerName} numberOfLines={1}>{product.sellerName}</Text>
+                </View>
+            </View>
+        </Pressable>
     );
 };
 
-function getCategoryIcon(cat: string): keyof typeof Ionicons.glyphMap {
-    const map: Record<string, keyof typeof Ionicons.glyphMap> = {
-        libros: 'book-outline',
-        electronica: 'laptop-outline',
-        ropa: 'shirt-outline',
-        papeleria: 'pencil-outline',
-        servicios: 'construct-outline',
-        otros: 'cube-outline',
-    };
-    return map[cat] || 'cube-outline';
-}
+const webTransition = Platform.OS === 'web'
+    ? ({ transitionProperty: 'border-color, background-color', transitionDuration: '150ms', cursor: 'pointer' } as ViewStyle)
+    : null;
 
 const styles = StyleSheet.create({
     card: {
         backgroundColor: colors.surface,
-        borderRadius: 18,
-        marginBottom: 12,
-        overflow: 'hidden',
+        borderRadius: radius.md,
         borderWidth: 1,
         borderColor: colors.border,
-        ...Platform.select({
-            android: { elevation: 3 },
-            ios: {
-                shadowColor: '#000',
-                shadowOffset: { width: 0, height: 4 },
-                shadowOpacity: 0.08,
-                shadowRadius: 12,
-            },
-        }),
+        overflow: 'hidden',
+        ...webTransition,
     },
+    cardHover: { borderColor: colors.borderStrong },
+    cardPressed: { backgroundColor: colors.surfaceAlt },
     imageContainer: {
-        position: 'relative',
         width: '100%',
-        aspectRatio: 4 / 3,
+        aspectRatio: 1,
+        backgroundColor: colors.tagBg,
     },
-    image: {
-        width: '100%',
-        height: '100%',
-    },
+    image: { width: '100%', height: '100%' },
     imageFallback: {
-        width: '100%',
-        height: '100%',
-        justifyContent: 'center',
+        flex: 1,
         alignItems: 'center',
-    },
-
-    priceBadge: {
-        position: 'absolute',
-        bottom: 8,
-        right: 8,
-        backgroundColor: colors.primary,
-        paddingHorizontal: 10,
-        paddingVertical: 4,
-        borderRadius: 20,
-    },
-    priceText: {
-        color: '#fff',
-        fontSize: 13,
-        fontWeight: '700',
+        justifyContent: 'center',
+        backgroundColor: colors.primaryTint,
     },
     statusBadge: {
         position: 'absolute',
-        top: 8,
-        left: 8,
-        paddingHorizontal: 8,
+        top: spacing.sm,
+        left: spacing.sm,
+        borderRadius: radius.xs,
+        paddingHorizontal: spacing.sm,
         paddingVertical: 3,
-        borderRadius: 20,
     },
-    statusText: {
-        color: '#fff',
-        fontSize: 10,
-        fontWeight: '700',
-    },
+    statusText: { fontSize: 12, fontFamily: fontFor('600') },
     content: {
-        padding: 12,
+        padding: spacing.md,
+        gap: 6,
     },
-    categoryPill: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 3,
-        borderWidth: 1,
-        borderRadius: 20,
-        paddingHorizontal: 8,
-        paddingVertical: 2,
+    // Etiqueta de precio: dorado con texto azul (6.1:1)
+    priceTag: {
         alignSelf: 'flex-start',
-        marginBottom: 6,
+        backgroundColor: colors.accent,
+        borderRadius: radius.xs,
+        paddingHorizontal: spacing.sm,
+        paddingVertical: 2,
     },
-    categoryText: {
-        fontSize: 10,
-        fontWeight: '600',
-        textTransform: 'capitalize',
+    priceText: {
+        fontSize: 16,
+        fontFamily: fontFor('800'),
+        color: colors.primary,
+        fontVariant: ['tabular-nums'],
     },
     title: {
-        fontSize: 14,
-        fontWeight: '700',
+        fontSize: 15,
+        fontFamily: fontFor('600'),
         color: colors.text,
         lineHeight: 20,
         minHeight: 40,
-        marginBottom: 8,
+    },
+    metaRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+    },
+    metaText: {
+        flex: 1,
+        fontSize: 13,
+        fontFamily: fontFor('400'),
+        color: colors.textMuted,
     },
     sellerRow: {
         flexDirection: 'row',
         alignItems: 'center',
         gap: 6,
-    },
-    sellerAvatar: {
-        width: 20,
-        height: 20,
-        borderRadius: 10,
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-    sellerAvatarText: {
-        fontSize: 10,
-        color: '#fff',
-        fontWeight: '700',
+        paddingTop: spacing.sm,
+        borderTopWidth: 1,
+        borderTopColor: colors.border,
     },
     sellerName: {
         flex: 1,
-        fontSize: 11,
+        fontSize: 13,
+        fontFamily: fontFor('500'),
         color: colors.textSecondary,
     },
 });

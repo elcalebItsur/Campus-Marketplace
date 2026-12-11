@@ -1,6 +1,8 @@
 import React, { useEffect, useRef } from 'react';
 import { View, StyleSheet, Animated, useWindowDimensions } from 'react-native';
 import { colors } from '@/theme/colors';
+import { radius } from '@/theme/tokens';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 
 interface SkeletonCardProps {
     numColumns?: number;
@@ -9,13 +11,15 @@ interface SkeletonCardProps {
 
 export const SkeletonCard: React.FC<SkeletonCardProps> = ({ numColumns = 2, cardWidth: measuredCardWidth }) => {
     const { width } = useWindowDimensions();
-    const opacity = useRef(new Animated.Value(0.3)).current;
+    const opacity = useRef(new Animated.Value(0.5)).current;
+    const reduceMotion = useReducedMotion();
 
-    const horizontalPadding = 24;
-    const gap = 10;
+    const horizontalPadding = 32;
+    const gap = 12;
     const cardWidth = measuredCardWidth ?? (width - horizontalPadding - (numColumns - 1) * gap) / numColumns;
 
     useEffect(() => {
+        if (reduceMotion) return;
         const animation = Animated.loop(
             Animated.sequence([
                 Animated.timing(opacity, {
@@ -32,10 +36,10 @@ export const SkeletonCard: React.FC<SkeletonCardProps> = ({ numColumns = 2, card
         );
         animation.start();
         return () => animation.stop();
-    }, [opacity]);
+    }, [opacity, reduceMotion]);
 
     return (
-        <View style={[styles.card, { width: cardWidth }]}>
+        <View style={[styles.card, { width: cardWidth }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <Animated.View style={[styles.image, { opacity }]} />
             <View style={styles.content}>
                 <Animated.View style={[styles.pill, { opacity }]} />
@@ -53,15 +57,14 @@ export const SkeletonCard: React.FC<SkeletonCardProps> = ({ numColumns = 2, card
 const styles = StyleSheet.create({
     card: {
         backgroundColor: colors.surface,
-        borderRadius: 16,
-        marginBottom: 12,
+        borderRadius: radius.md,
         overflow: 'hidden',
         borderWidth: 1,
         borderColor: colors.border,
     },
     image: {
         width: '100%',
-        aspectRatio: 4 / 3,
+        aspectRatio: 1,
         backgroundColor: colors.backgroundAlt,
     },
     content: {

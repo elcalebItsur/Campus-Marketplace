@@ -24,6 +24,11 @@ import { formatPrice } from '@/utils/text';
 import { logger } from '@/utils/logger';
 
 import type { ComponentProps } from 'react';
+import { fontFor } from '@/theme/fonts';
+import { CONDITION_LABELS } from '@/constants/products';
+import { GlassSurface } from '@/components/ui/GlassSurface';
+import { radius, spacing, elevation } from '@/theme/tokens';
+import { useTabBarSpace } from '@/hooks/useTabBarSpace';
 
 type CategoryItem = { label: string; icon: ComponentProps<typeof Ionicons>['name'] };
 const CATEGORIES: CategoryItem[] = [
@@ -35,13 +40,11 @@ const CATEGORIES: CategoryItem[] = [
     { label: 'Servicios', icon: 'construct-outline' },
     { label: 'Otros', icon: 'cube-outline' },
 ];
-const CONDITION_LABELS: Record<string, string> = {
-    new: 'Nuevo',
-    good: 'Buen estado',
-    fair: 'Desgastado',
-};
+
+const GRID_GAP = 12;
 
 export default function HomeScreen() {
+    const tabBarSpace = useTabBarSpace();
     const [products, setProducts] = useState<Product[]>([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
@@ -65,10 +68,10 @@ export default function HomeScreen() {
     const isLargeScreen = width > 1080;
     const isMobileWeb = Platform.OS === 'web' && width <= 800;
 
-    const fallbackGridWidth = Math.max(width - (isLargeScreen ? 670 : 0), 0);
+    const fallbackGridWidth = Math.max(width - (isLargeScreen ? 320 : 0), 0);
     const availableGridWidth = Math.max((gridWidth || fallbackGridWidth) - 32, 0);
-    const numColumns = Math.min(4, Math.max(1, Math.floor((availableGridWidth + 10) / 170)));
-    const cardWidth = (availableGridWidth - (numColumns - 1) * 10) / numColumns;
+    const numColumns = Math.min(5, Math.max(2, Math.floor((availableGridWidth + GRID_GAP) / 170)));
+    const cardWidth = (availableGridWidth - (numColumns - 1) * GRID_GAP) / numColumns;
 
     useEffect(() => {
         if (!schoolId) return;
@@ -106,7 +109,7 @@ export default function HomeScreen() {
     if (activeCategory !== 'Todos') activeFilters.push(activeCategory);
     if (searchQuery.trim()) activeFilters.push(`"${searchQuery.trim()}"`);
     if (minPrice || maxPrice) activeFilters.push(`Precio ${minPrice || '0'}-${maxPrice || 'sin máximo'}`);
-    if (selectedCondition) activeFilters.push(CONDITION_LABELS[selectedCondition] || selectedCondition);
+    if (selectedCondition) activeFilters.push(CONDITION_LABELS[selectedCondition as keyof typeof CONDITION_LABELS] || selectedCondition);
     const hasActiveFilters = activeFilters.length > 0;
     const clearFilters = () => {
         setActiveCategory('Todos');
@@ -121,7 +124,7 @@ export default function HomeScreen() {
     const renderSkeletons = () => {
         const skeletons = Array(8).fill(null);
         return (
-            <View style={[styles.list, { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' }]}>
+            <View style={[styles.list, { flexDirection: 'row', flexWrap: 'wrap', gap: GRID_GAP }]}>
                 {skeletons.map((_, i) => (
                     <SkeletonCard key={`skel-${i}`} numColumns={numColumns} cardWidth={cardWidth} />
                 ))}
@@ -165,7 +168,7 @@ export default function HomeScreen() {
                 style={{ backgroundColor: colors.background }}
                 contentContainerStyle={[
                     isLargeScreen && styles.scrollContentWeb,
-                    !isLargeScreen && { paddingBottom: isMobileWeb ? (70 + getSafeBottomInset(insets.bottom)) : Math.max(insets.bottom + 80, 100) }
+                    { paddingBottom: tabBarSpace }
                 ]}
             >
                 <View style={[isLargeScreen && styles.mainContentWrapperWeb]}>
@@ -178,19 +181,16 @@ export default function HomeScreen() {
                         {/* Branding row */}
                         <View style={styles.brandRow}>
                             <View style={styles.brandLeft}>
-                                {!isLargeScreen && (
-                                    <View style={styles.brandIconWrap}>
-                                        <Ionicons name="storefront-outline" size={22} color={colors.textOnDark} />
-                                    </View>
-                                )}
+
                                 <View>
-                                    <Text style={[styles.brandTitle, isLargeScreen && styles.brandTitleWeb]}>
-                                        {isLargeScreen ? 'Explorar Productos' : 'Marketplace'}
+                                    <Text style={[styles.brandTitle, isLargeScreen && styles.brandTitleWeb]} accessibilityRole="header">
+                                        {isLargeScreen ? `Hola, ${firstName}` : `Marketplace ${school?.shortName ?? ''}`.trim()}
                                     </Text>
-                                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                                        <Ionicons name="hand-left-outline" size={11} color={isLargeScreen ? colors.textMuted : "rgba(255,255,255,0.6)"} />
-                                        <Text style={[styles.greetingSmall, isLargeScreen && styles.greetingSmallWeb]}>Hola, {firstName}</Text>
-                                    </View>
+                                    {isLargeScreen ? (
+                                        <Text style={[styles.greetingSmall, styles.greetingSmallWeb]}>
+                                            Lo que la comunidad {school?.shortName ? `del ${school.shortName} ` : ''}está vendiendo hoy
+                                        </Text>
+                                    ) : null}
                                 </View>
                             </View>
                             <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -202,9 +202,21 @@ export default function HomeScreen() {
                                         <Ionicons name="stats-chart" size={20} color={isLargeScreen ? colors.text : colors.textOnDark} />
                                     </TouchableOpacity>
                                 )}
+                                {isLargeScreen && (
+                                    <TouchableOpacity
+                                        style={styles.sellBtnWeb}
+                                        onPress={() => router.push('/(tabs)/publish')}
+                                        accessibilityRole="button"
+                                    >
+                                        <Ionicons name="add" size={18} color={colors.primary} />
+                                        <Text style={styles.sellBtnWebText}>Vender algo</Text>
+                                    </TouchableOpacity>
+                                )}
                                 <TouchableOpacity
                                     style={[styles.notificationBtn, isLargeScreen && styles.notificationBtnWeb]}
                                     onPress={() => router.push('/notifications')}
+                                    accessibilityRole="button"
+                                    accessibilityLabel="Notificaciones"
                                 >
                                     <Ionicons name="notifications-outline" size={22} color={isLargeScreen ? colors.text : colors.textOnDark} />
                                 </TouchableOpacity>
@@ -213,6 +225,8 @@ export default function HomeScreen() {
                                     style={[styles.profileHeaderBtn, isLargeScreen && styles.profileHeaderBtnWeb]}
                                     onPress={() => router.push('/(tabs)/profile')}
                                     activeOpacity={0.7}
+                                    accessibilityRole="button"
+                                    accessibilityLabel="Mi perfil"
                                 >
                                     {user?.photoURL ? (
                                         <Image source={{ uri: user.photoURL }} style={styles.profileHeaderImage as any} />
@@ -226,31 +240,11 @@ export default function HomeScreen() {
                                 </TouchableOpacity>
                             </View>
                         </View>
-                        {!isLargeScreen && <Text style={styles.greetingBig}>¿Qué buscas hoy?</Text>}
+                        {!isLargeScreen && <Text style={styles.greetingBig}>Hola, {firstName}. ¿Qué buscas hoy?</Text>}
                     </View>
 
                     {/* PWA Install Prompt for Mobile Web */}
                     {isMobileWeb && <PWAInstallPrompt />}
-
-                    {/* Banner Hero - Only for Web Large Screens */}
-                    {isLargeScreen && (
-                        <View style={styles.heroBanner}>
-                            <View style={styles.heroContent}>
-                                <Text style={styles.heroTitle}>Marketplace Escolar {school?.shortName ?? ''}</Text>
-                                <Text style={styles.heroSubtitle}>Compra y vende tus materiales escolares de forma segura con tus compañeros.</Text>
-                                <TouchableOpacity 
-                                    style={styles.heroButton}
-                                    onPress={() => router.push('/(tabs)/publish')}
-                                >
-                                    <Text style={styles.heroButtonText}>Vender algo ahora</Text>
-                                    <Ionicons name="arrow-forward" size={18} color="#fff" />
-                                </TouchableOpacity>
-                            </View>
-                            <View style={styles.heroDecoration}>
-                                <Ionicons name="cart" size={120} color="rgba(255,255,255,0.15)" />
-                            </View>
-                        </View>
-                    )}
 
                     <View style={[isLargeScreen && styles.twoColumnLayout]}>
                         <View style={[isLargeScreen && styles.leftColumn]}>
@@ -269,15 +263,16 @@ export default function HomeScreen() {
                                         <Ionicons name="search-outline" size={20} color={colors.textMuted} />
                                         <TextInput
                                             style={styles.searchInput}
-                                            placeholder="Buscar productos..."
-                                            placeholderTextColor={colors.textMuted}
+                                            placeholder="Buscar productos"
+                                            placeholderTextColor={colors.placeholder}
+                                            accessibilityLabel="Buscar productos"
                                             value={searchQuery}
                                             onChangeText={setSearchQuery}
                                             returnKeyType="search"
                                             autoCorrect={false}
                                         />
                                         {searchQuery.length > 0 && (
-                                            <TouchableOpacity onPress={() => setSearchQuery('')}>
+                                            <TouchableOpacity onPress={() => setSearchQuery('')} accessibilityRole="button" accessibilityLabel="Borrar búsqueda" hitSlop={10}>
                                                 <Ionicons name="close-circle" size={18} color={colors.textMuted} />
                                             </TouchableOpacity>
                                         )}
@@ -289,6 +284,8 @@ export default function HomeScreen() {
                                             isMobileWeb && styles.filterBtnMobileWeb
                                         ]}
                                         onPress={() => setShowFilters(true)}
+                                        accessibilityRole="button"
+                                        accessibilityLabel={(minPrice || maxPrice || selectedCondition) ? 'Filtros (activos)' : 'Filtros'}
                                     >
                                         <Ionicons name="options-outline" size={20} color={(minPrice || maxPrice || selectedCondition) ? '#fff' : colors.primary} />
                                         {(isLargeScreen || isMobileWeb) && <Text style={[styles.filterBtnText, (minPrice || maxPrice || selectedCondition) && { color: '#fff' }]}>Filtros</Text>}
@@ -309,7 +306,7 @@ export default function HomeScreen() {
                                                     }}
                                                 >
                                                     <Ionicons name={c.icon} size={16} color={colors.textMuted} />
-                                                    <Text style={styles.suggestionText}>Buscar en <Text style={{ fontWeight: '700' }}>{c.label}</Text></Text>
+                                                    <Text style={styles.suggestionText}>Buscar en <Text style={{ fontWeight: '700', fontFamily: fontFor('700') }}>{c.label}</Text></Text>
                                                 </TouchableOpacity>
                                             ))
                                         }
@@ -318,7 +315,6 @@ export default function HomeScreen() {
                             </View>
 
                             <View style={[styles.categoriesSection, isLargeScreen && styles.categoriesSectionWeb]}>
-                                <Text style={styles.categoriesLabel}>Categorías</Text>
                                 <ScrollView
                                     horizontal
                                     showsHorizontalScrollIndicator={false}
@@ -332,6 +328,8 @@ export default function HomeScreen() {
                                                 style={[styles.chip, isActive && styles.chipActive]}
                                                 onPress={() => setActiveCategory(cat.label)}
                                                 activeOpacity={0.75}
+                                                accessibilityRole="button"
+                                                accessibilityState={{ selected: isActive }}
                                             >
                                                 <Ionicons
                                                     name={cat.icon}
@@ -350,12 +348,12 @@ export default function HomeScreen() {
                             {!loading && (
                                 <View style={styles.searchResultsBanner}>
                                     <Text style={styles.searchResultsText}>
-                                        {filteredProducts.length} {filteredProducts.length === 1 ? 'resultado' : 'resultados'}
-                                        {hasActiveFilters ? ` | ${activeFilters.join(' | ')}` : ' disponibles'}
+                                        {filteredProducts.length} {filteredProducts.length === 1 ? 'producto' : 'productos'}
+                                        {hasActiveFilters ? ` en ${activeFilters.join(', ')}` : ''}
                                     </Text>
                                     {hasActiveFilters && (
-                                        <TouchableOpacity onPress={clearFilters} accessibilityRole="button">
-                                            <Text style={styles.clearFiltersText}>Limpiar</Text>
+                                        <TouchableOpacity onPress={clearFilters} accessibilityRole="button" hitSlop={10}>
+                                            <Text style={styles.clearFiltersText}>Quitar filtros</Text>
                                         </TouchableOpacity>
                                     )}
                                 </View>
@@ -404,7 +402,7 @@ export default function HomeScreen() {
                                         </Text>
                                     </View>
                                 ) : (
-                                    <View style={[styles.list, { flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'center' }]}>
+                                    <View style={[styles.list, { flexDirection: 'row', flexWrap: 'wrap', gap: GRID_GAP }]}>
                                         {filteredProducts.map(item => (
                                             <ProductCard
                                                 key={item.id}
@@ -419,45 +417,6 @@ export default function HomeScreen() {
                             </View>
                         </View>
 
-                        {/* Right Sidebar - Web only */}
-                        {isLargeScreen && (
-                            <View style={styles.rightSidebar}>
-                                <View style={styles.sidebarSection}>
-                                    <Text style={styles.sidebarSectionTitle}>Recién llegados</Text>
-                                    {products.slice(0, 3).map(p => (
-                                        <TouchableOpacity 
-                                            key={`recent-${p.id}`} 
-                                            style={styles.recentItem}
-                                            onPress={() => router.push(`/products/${p.id}`)}
-                                        >
-                                            <Image source={{ uri: p.images?.[0] }} style={styles.recentThumb as any} />
-                                            <View style={styles.recentInfo}>
-                                                <Text style={styles.recentTitle} numberOfLines={1}>{p.title}</Text>
-                                                <Text style={styles.recentPrice}>{formatPrice(p.price)}</Text>
-                                            </View>
-                                        </TouchableOpacity>
-                                    ))}
-                                </View>
-
-                                <View style={styles.sidebarSection}>
-                                    <View style={styles.statsCard}>
-                                        <Ionicons name="stats-chart" size={24} color={colors.primary} />
-                                        <View>
-                                            <Text style={styles.statsValue}>{products.length}</Text>
-                                            <Text style={styles.statsLabel}>Productos activos</Text>
-                                        </View>
-                                    </View>
-                                </View>
-
-                                <View style={styles.sidebarSection}>
-                                    <Text style={styles.sidebarSectionTitle}>Tips para vender</Text>
-                                    <View style={styles.tipCard}>
-                                        <Ionicons name="bulb-outline" size={20} color={colors.accent} />
-                                        <Text style={styles.tipText}>Usa buenas fotos con luz natural para vender más rápido.</Text>
-                                    </View>
-                                </View>
-                            </View>
-                        )}
                     </View>
                 </View>
             </ScrollView>
@@ -470,23 +429,26 @@ export default function HomeScreen() {
                 onRequestClose={() => setShowFilters(false)}
             >
                 <View style={styles.modalBackdrop}>
-                    <View style={styles.filterSheet}>
+                    <TouchableOpacity style={StyleSheet.absoluteFill} onPress={() => setShowFilters(false)} accessibilityLabel="Cerrar filtros" />
+                    <GlassSurface style={styles.filterSheet} accessibilityViewIsModal>
                         <View style={styles.sheetHeader}>
-                            <Text style={styles.sheetTitle}>Filtros Avanzados</Text>
-                            <TouchableOpacity onPress={() => setShowFilters(false)}>
+                            <Text style={styles.sheetTitle} accessibilityRole="header">Filtros</Text>
+                            <TouchableOpacity onPress={() => setShowFilters(false)} accessibilityRole="button" accessibilityLabel="Cerrar" hitSlop={10}>
                                 <Ionicons name="close" size={24} color={colors.text} />
                             </TouchableOpacity>
                         </View>
 
                         <ScrollView style={styles.sheetContent}>
                             {/* Price Range */}
-                            <Text style={styles.filterLabel}>Rango de Precio</Text>
+                            <Text style={styles.filterLabel}>Precio</Text>
                             <View style={styles.priceInputs}>
                                 <View style={styles.priceField}>
                                     <Text style={styles.pricePrefix}>$</Text>
                                     <TextInput
                                         style={styles.priceInput}
-                                        placeholder="Min"
+                                        placeholder="Mínimo"
+                                        accessibilityLabel="Precio mínimo"
+                                        placeholderTextColor={colors.placeholder}
                                         keyboardType="numeric"
                                         value={minPrice}
                                         onChangeText={setMinPrice}
@@ -496,7 +458,9 @@ export default function HomeScreen() {
                                     <Text style={styles.pricePrefix}>$</Text>
                                     <TextInput
                                         style={styles.priceInput}
-                                        placeholder="Max"
+                                        placeholder="Máximo"
+                                        accessibilityLabel="Precio máximo"
+                                        placeholderTextColor={colors.placeholder}
                                         keyboardType="numeric"
                                         value={maxPrice}
                                         onChangeText={setMaxPrice}
@@ -505,7 +469,7 @@ export default function HomeScreen() {
                             </View>
 
                             {/* Condition */}
-                            <Text style={styles.filterLabel}>Estado del Producto</Text>
+                            <Text style={styles.filterLabel}>Condición</Text>
                             <View style={styles.conditionRow}>
                                 {Object.entries(CONDITION_LABELS).map(([cond, label]) => {
                                     const isActive = selectedCondition === cond;
@@ -514,6 +478,8 @@ export default function HomeScreen() {
                                             key={cond}
                                             style={[styles.conditionChip, isActive && styles.conditionChipActive]}
                                             onPress={() => setSelectedCondition(isActive ? null : cond)}
+                                            accessibilityRole="button"
+                                            accessibilityState={{ selected: isActive }}
                                         >
                                             <Text style={[styles.conditionChipText, isActive && styles.conditionChipTextActive]}>
                                                 {label}
@@ -527,7 +493,7 @@ export default function HomeScreen() {
                                 style={styles.resetBtn}
                                 onPress={clearFilters}
                             >
-                                <Text style={styles.resetBtnText}>Limpiar todos los filtros</Text>
+                                <Text style={styles.resetBtnText}>Quitar filtros</Text>
                             </TouchableOpacity>
                         </ScrollView>
 
@@ -535,9 +501,9 @@ export default function HomeScreen() {
                             style={styles.applyBtn}
                             onPress={() => setShowFilters(false)}
                         >
-                            <Text style={styles.applyBtnText}>Ver resultados</Text>
+                            <Text style={styles.applyBtnText}>Ver {filteredProducts.length} {filteredProducts.length === 1 ? 'producto' : 'productos'}</Text>
                         </TouchableOpacity>
-                    </View>
+                    </GlassSurface>
                 </View>
             </Modal>
         </View>
@@ -545,6 +511,20 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
+    sellBtnWeb: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        backgroundColor: colors.accent,
+        paddingHorizontal: spacing.lg,
+        height: 40,
+        borderRadius: radius.sm,
+    },
+    sellBtnWebText: {
+        color: colors.primary,
+        fontSize: 15,
+        fontFamily: fontFor('700'),
+    },
     root: {
         flex: 1,
         backgroundColor: colors.background,
@@ -555,8 +535,8 @@ const styles = StyleSheet.create({
     },
     mainContentWrapperWeb: {
         width: '100%',
-        maxWidth: 1400,
-        paddingHorizontal: 20,
+        maxWidth: 1200,
+        paddingHorizontal: spacing.lg,
     },
     heroBanner: {
         backgroundColor: colors.primary,
@@ -581,12 +561,14 @@ const styles = StyleSheet.create({
     heroTitle: {
         fontSize: 28,
         fontWeight: '900',
+        fontFamily: fontFor('900'),
         color: '#fff',
         marginBottom: 8,
         letterSpacing: 0,
     },
     heroSubtitle: {
         fontSize: 15,
+        fontFamily: fontFor(),
         color: 'rgba(255,255,255,0.85)',
         marginBottom: 14,
         maxWidth: 560,
@@ -606,6 +588,7 @@ const styles = StyleSheet.create({
         color: '#fff',
         fontSize: 14,
         fontWeight: '700',
+        fontFamily: fontFor('700'),
     },
     heroDecoration: {
         position: 'absolute',
@@ -632,15 +615,15 @@ const styles = StyleSheet.create({
         borderColor: colors.border,
     },
     topBar: {
-        paddingHorizontal: 16,
-        paddingBottom: 14,
+        paddingHorizontal: spacing.lg,
+        paddingBottom: spacing.md,
         backgroundColor: colors.primary,
     },
     topBarWeb: {
         backgroundColor: 'transparent',
-        paddingHorizontal: 0,
-        paddingTop: 40,
-        paddingBottom: 20,
+        paddingHorizontal: spacing.lg,
+        paddingTop: spacing.xxl,
+        paddingBottom: spacing.xl,
     },
     marketplaceToggle: {
         flexDirection: 'row',
@@ -654,6 +637,7 @@ const styles = StyleSheet.create({
     toggleText: {
         fontSize: 14,
         fontWeight: '600',
+        fontFamily: fontFor('600'),
         color: colors.primary,
     },
     brandRow: {
@@ -678,6 +662,7 @@ const styles = StyleSheet.create({
     sidebarSectionTitle: {
         fontSize: 16,
         fontWeight: '800',
+        fontFamily: fontFor('800'),
         color: colors.text,
         marginBottom: 16,
     },
@@ -699,11 +684,13 @@ const styles = StyleSheet.create({
     recentTitle: {
         fontSize: 14,
         fontWeight: '600',
+        fontFamily: fontFor('600'),
         color: colors.text,
     },
     recentPrice: {
         fontSize: 13,
         fontWeight: '700',
+        fontFamily: fontFor('700'),
         color: colors.primary,
         marginTop: 2,
     },
@@ -715,12 +702,14 @@ const styles = StyleSheet.create({
     statsValue: {
         fontSize: 24,
         fontWeight: '900',
+        fontFamily: fontFor('900'),
         color: colors.primary,
     },
     statsLabel: {
         fontSize: 13,
         color: colors.textMuted,
         fontWeight: '500',
+        fontFamily: fontFor('500'),
     },
     tipCard: {
         flexDirection: 'row',
@@ -737,42 +726,47 @@ const styles = StyleSheet.create({
         color: colors.textSecondary,
         lineHeight: 18,
         fontWeight: '500',
+        fontFamily: fontFor('500'),
     },
     brandTitle: {
-        color: '#fff',
-        fontSize: 16,
-        fontWeight: '800',
-        letterSpacing: -0.3,
+        color: colors.textOnDark,
+        fontSize: 15,
+        fontFamily: fontFor('700'),
         lineHeight: 20,
     },
     brandTitleWeb: {
         color: colors.text,
-        fontSize: 24,
-        fontWeight: '900',
-        letterSpacing: -0.8,
+        fontSize: 30,
+        fontFamily: fontFor('800'),
+        letterSpacing: -0.6,
+        lineHeight: 36,
     },
     greetingSmall: {
         color: 'rgba(255,255,255,0.65)',
-        fontSize: 11,
+        fontSize: 12,
         fontWeight: '500',
+        fontFamily: fontFor('500'),
     },
     greetingSmallWeb: {
-        color: colors.textMuted,
-        fontSize: 13,
+        color: colors.textSecondary,
+        fontSize: 15,
+        fontFamily: fontFor('400'),
+        marginTop: 2,
     },
     greetingBig: {
-        color: '#fff',
-        fontSize: 18,
-        fontWeight: '700',
-        marginTop: 8,
-        opacity: 0.95,
-        letterSpacing: -0.2,
+        color: colors.textOnDark,
+        fontSize: 24,
+        fontFamily: fontFor('800'),
+        letterSpacing: -0.4,
+        lineHeight: 30,
+        marginTop: spacing.md,
+        marginBottom: spacing.xs,
     },
     notificationBtn: {
-        width: 36,
-        height: 36,
-        borderRadius: 18,
-        backgroundColor: 'rgba(255,255,255,0.15)',
+        width: 40,
+        height: 40,
+        borderRadius: radius.pill,
+        backgroundColor: 'rgba(255,255,255,0.14)',
         justifyContent: 'center',
         alignItems: 'center',
     },
@@ -782,11 +776,11 @@ const styles = StyleSheet.create({
         borderColor: colors.border,
     },
     profileHeaderBtn: {
-        width: 36,
-        height: 36,
-        borderRadius: 18,
+        width: 40,
+        height: 40,
+        borderRadius: radius.pill,
         overflow: 'hidden',
-        borderWidth: 1.5,
+        borderWidth: 1,
         borderColor: 'rgba(255,255,255,0.3)',
     },
     profileHeaderBtnWeb: {
@@ -804,81 +798,72 @@ const styles = StyleSheet.create({
         alignItems: 'center',
     },
     profileHeaderFallbackText: {
-        color: '#fff',
+        color: colors.primary,
         fontSize: 16,
-        fontWeight: '800',
+        fontFamily: fontFor('800'),
     },
     searchBarWrapper: {
         backgroundColor: colors.primary,
-        paddingHorizontal: 16,
-        paddingBottom: 16,
+        paddingHorizontal: spacing.lg,
+        paddingBottom: spacing.lg,
+        zIndex: 10,
     },
     searchBarWrapperWeb: {
         backgroundColor: 'transparent',
-        paddingHorizontal: 0,
-        paddingBottom: 20,
+        paddingHorizontal: spacing.lg,
+        paddingBottom: spacing.lg,
+        zIndex: 10,
     },
     searchBar: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 12,
+        gap: spacing.sm,
         backgroundColor: colors.surface,
-        borderRadius: 14,
+        borderRadius: radius.sm,
         paddingHorizontal: 14,
-        paddingVertical: 12,
+        minHeight: 48,
     },
     searchBarWeb: {
-        borderRadius: 16,
-        borderWidth: 1.5,
-        borderColor: colors.border,
-        paddingVertical: 14,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.04,
-        shadowRadius: 10,
-        elevation: 2,
+        borderWidth: 1,
+        borderColor: colors.borderStrong,
     },
     searchInput: {
         flex: 1,
         fontSize: 16,
+        fontFamily: fontFor('400'),
         color: colors.text,
-        paddingVertical: 2,
+        paddingVertical: 10,
+        ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null),
     },
     searchResultsBanner: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
         flexWrap: 'wrap',
-        gap: 8,
-        paddingVertical: 8,
-        marginBottom: 4,
+        gap: spacing.sm,
+        paddingHorizontal: spacing.lg,
+        paddingTop: spacing.lg,
     },
     searchResultsText: {
         ...typography.presets.caption,
         flex: 1,
         color: colors.textSecondary,
-        fontWeight: '600',
+        fontSize: 14,
     },
     clearFiltersText: {
         ...typography.presets.label,
         color: colors.primary,
     },
     categoriesSection: {
-        backgroundColor: colors.surface,
-        paddingTop: 12,
-        paddingBottom: 4,
-        borderBottomWidth: 1,
-        borderBottomColor: colors.border,
+        paddingTop: spacing.md,
     },
     categoriesSectionWeb: {
-        backgroundColor: 'transparent',
-        borderBottomWidth: 0,
         paddingTop: 0,
-        marginBottom: 10,
     },
     categoriesLabel: {
-        fontSize: 11,
+        fontSize: 12,
         fontWeight: '700',
+        fontFamily: fontFor('700'),
         color: colors.textMuted,
         textTransform: 'uppercase',
         letterSpacing: 0.8,
@@ -886,19 +871,19 @@ const styles = StyleSheet.create({
         marginBottom: 8,
     },
     categoriesRow: {
-        paddingHorizontal: 0,
-        paddingBottom: 12,
-        gap: 10,
+        paddingHorizontal: spacing.lg,
+        paddingBottom: spacing.xs,
+        gap: spacing.sm,
     },
     chip: {
         flexDirection: 'row',
         alignItems: 'center',
         gap: 6,
-        paddingHorizontal: 16,
-        paddingVertical: 10,
-        borderRadius: 22,
+        paddingHorizontal: 14,
+        minHeight: 40,
+        borderRadius: radius.pill,
         backgroundColor: colors.surface,
-        borderWidth: 1.5,
+        borderWidth: 1,
         borderColor: colors.border,
     },
     chipActive: {
@@ -906,20 +891,20 @@ const styles = StyleSheet.create({
         borderColor: colors.primary,
     },
     chipText: {
-        fontSize: 13,
-        fontWeight: '600',
-        color: colors.textSecondary,
+        fontSize: 14,
+        fontFamily: fontFor('500'),
+        color: colors.text,
     },
     chipTextActive: {
-        color: '#fff',
-        fontWeight: '700',
+        color: colors.textOnDark,
+        fontFamily: fontFor('600'),
     },
     gridContainer: {
-        marginTop: 10,
+        marginTop: spacing.md,
     },
     list: {
-        paddingHorizontal: 16,
-        paddingBottom: 20,
+        paddingHorizontal: spacing.lg,
+        paddingBottom: spacing.xl,
     },
     columnWrapper: {
         justifyContent: 'space-between',
@@ -963,45 +948,42 @@ const styles = StyleSheet.create({
         color: '#fff',
         fontSize: 14,
         fontWeight: '700',
+        fontFamily: fontFor('700'),
     },
 
     // ─── Filter & Search Phase 2 Styles ─────────────────────────────────
     filterBtn: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 8,
+        gap: spacing.sm,
         backgroundColor: colors.surface,
-        borderWidth: 1.5,
-        borderColor: colors.border,
-        paddingHorizontal: 16,
-        height: 50,
-        borderRadius: 14,
+        borderWidth: 1,
+        borderColor: colors.borderStrong,
+        paddingHorizontal: 14,
+        height: 48,
+        borderRadius: radius.sm,
     },
     filterBtnActive: {
         backgroundColor: colors.primary,
         borderColor: colors.primary,
     },
     filterBtnText: {
-        fontSize: 14,
-        fontWeight: '700',
+        fontSize: 15,
+        fontFamily: fontFor('600'),
         color: colors.primary,
     },
     suggestionsBox: {
         position: 'absolute',
-        top: 60,
-        left: 0,
-        right: 0,
+        top: 56,
+        left: spacing.lg,
+        right: spacing.lg,
         backgroundColor: colors.surface,
-        borderRadius: 12,
-        padding: 8,
+        borderRadius: radius.sm,
+        padding: spacing.xs,
         zIndex: 100,
-        elevation: 5,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.1,
-        shadowRadius: 10,
         borderWidth: 1,
         borderColor: colors.border,
+        ...elevation.floating,
     },
     suggestionItem: {
         flexDirection: 'row',
@@ -1012,19 +994,22 @@ const styles = StyleSheet.create({
     },
     suggestionText: {
         fontSize: 14,
+        fontFamily: fontFor(),
         color: colors.text,
     },
     modalBackdrop: {
         flex: 1,
-        backgroundColor: 'rgba(0,0,0,0.5)',
+        backgroundColor: 'rgba(15, 27, 45, 0.28)',
         justifyContent: 'flex-end',
+        alignItems: 'center',
     },
     filterSheet: {
-        backgroundColor: colors.surface,
-        borderTopLeftRadius: 30,
-        borderTopRightRadius: 30,
-        padding: 24,
-        maxHeight: '80%',
+        width: '100%',
+        maxWidth: 560,
+        borderTopLeftRadius: radius.lg,
+        borderTopRightRadius: radius.lg,
+        padding: spacing.xl,
+        maxHeight: '85%',
     },
     sheetHeader: {
         flexDirection: 'row',
@@ -1033,8 +1018,8 @@ const styles = StyleSheet.create({
         marginBottom: 24,
     },
     sheetTitle: {
-        fontSize: 20,
-        fontWeight: '900',
+        fontSize: 22,
+        fontFamily: fontFor('800'),
         color: colors.text,
     },
     sheetContent: {
@@ -1042,10 +1027,10 @@ const styles = StyleSheet.create({
     },
     filterLabel: {
         fontSize: 15,
-        fontWeight: '700',
+        fontFamily: fontFor('700'),
         color: colors.text,
-        marginBottom: 12,
-        marginTop: 16,
+        marginBottom: spacing.md,
+        marginTop: spacing.lg,
     },
     priceInputs: {
         flexDirection: 'row',
@@ -1055,23 +1040,26 @@ const styles = StyleSheet.create({
         flex: 1,
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: colors.backgroundAlt,
-        borderRadius: 12,
-        paddingHorizontal: 12,
-        height: 50,
+        backgroundColor: colors.surface,
+        borderRadius: radius.sm,
+        paddingHorizontal: spacing.md,
+        height: 48,
         borderWidth: 1,
-        borderColor: colors.border,
+        borderColor: colors.borderStrong,
     },
     pricePrefix: {
         fontSize: 16,
         fontWeight: '700',
+        fontFamily: fontFor('700'),
         color: colors.textSecondary,
         marginRight: 4,
     },
     priceInput: {
         flex: 1,
-        fontSize: 15,
+        fontSize: 16,
+        fontFamily: fontFor('400'),
         color: colors.text,
+        ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null),
     },
     conditionRow: {
         flexDirection: 'row',
@@ -1079,54 +1067,51 @@ const styles = StyleSheet.create({
         gap: 10,
     },
     conditionChip: {
-        paddingHorizontal: 16,
-        paddingVertical: 10,
-        borderRadius: 12,
-        backgroundColor: colors.backgroundAlt,
+        paddingHorizontal: spacing.lg,
+        minHeight: 40,
+        justifyContent: 'center',
+        borderRadius: radius.pill,
+        backgroundColor: colors.surface,
         borderWidth: 1,
         borderColor: colors.border,
     },
     conditionChipActive: {
-        backgroundColor: colors.primary + '15',
+        backgroundColor: colors.primary,
         borderColor: colors.primary,
     },
     conditionChipText: {
         fontSize: 14,
         fontWeight: '600',
+        fontFamily: fontFor('600'),
         color: colors.textSecondary,
     },
     conditionChipTextActive: {
-        color: colors.primary,
-        fontWeight: '700',
+        color: colors.textOnDark,
+        fontFamily: fontFor('600'),
     },
     applyBtn: {
         backgroundColor: colors.primary,
-        height: 56,
-        borderRadius: 16,
+        minHeight: 52,
+        borderRadius: radius.sm,
         justifyContent: 'center',
         alignItems: 'center',
-        marginTop: 10,
-        shadowColor: colors.primary,
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.2,
-        shadowRadius: 8,
-        elevation: 4,
+        marginTop: spacing.sm,
     },
     applyBtnText: {
         color: '#fff',
         fontSize: 16,
         fontWeight: '700',
+        fontFamily: fontFor('700'),
     },
     resetBtn: {
         alignSelf: 'center',
-        marginTop: 30,
-        padding: 10,
+        marginTop: spacing.xl,
+        padding: spacing.sm,
     },
     resetBtnText: {
-        fontSize: 14,
-        color: colors.error,
-        fontWeight: '600',
-        textDecorationLine: 'underline',
+        fontSize: 15,
+        color: colors.primary,
+        fontFamily: fontFor('600'),
     },
 
     // ─── Mobile Web Specific Styles ──────────────────────────────────

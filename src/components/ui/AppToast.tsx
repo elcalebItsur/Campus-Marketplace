@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Text, StyleSheet, View, Platform, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '@/theme/colors';
+import { fontFor } from '@/theme/fonts';
 
 export type ToastType = 'success' | 'error' | 'info' | 'warning';
 
@@ -134,6 +135,7 @@ const styles = StyleSheet.create({
         flex: 1,
         fontSize: 14,
         fontWeight: '600',
+        fontFamily: fontFor('600'),
         lineHeight: 18,
     }
 });

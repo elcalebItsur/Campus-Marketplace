@@ -12,6 +12,10 @@ import { daysUntil } from '@/utils/access';
 import { getMyProducts } from '@/services/productService';
 import { getSellerReviews } from '@/services/reviewService';
 import { subscribeToNotifications } from '@/services/notificationService';
+import { fontFor } from '@/theme/fonts';
+import { showAlert, showConfirm } from '@/utils/crossPlatformAlert';
+import { radius, spacing } from '@/theme/tokens';
+import { useTabBarSpace } from '@/hooks/useTabBarSpace';
 
 interface MenuItemProps {
     icon: keyof typeof Ionicons.glyphMap;
@@ -23,8 +27,8 @@ interface MenuItemProps {
 
 function MenuItem({ icon, label, onPress, tint = colors.primary, badge }: MenuItemProps) {
     return (
-        <TouchableOpacity style={styles.menuItem} onPress={onPress} activeOpacity={0.7}>
-            <View style={[styles.menuItemIcon, { backgroundColor: tint + '18' }]}>
+        <TouchableOpacity style={styles.menuItem} onPress={onPress} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={badge ? `${label}, ${badge}` : label}>
+            <View style={styles.menuItemIcon}>
                 <Ionicons name={icon} size={20} color={tint} />
             </View>
             <Text style={styles.menuItemLabel}>{label}</Text>
@@ -47,7 +51,8 @@ const ROLE_CONFIG: Record<string, { label: string; color: string }> = {
 };
 
 export default function ProfileScreen() {
-    const { user, logout } = useAuth();
+    const tabBarSpace = useTabBarSpace();
+    const { user, school, logout } = useAuth();
     const router = useRouter();
     const insets = useSafeAreaInsets();
     const { width } = useWindowDimensions();
@@ -88,21 +93,14 @@ export default function ProfileScreen() {
         .map((w: string) => w[0]?.toUpperCase())
         .join('');
 
-    const handleLogout = () => {
-        if (Platform.OS === 'web') {
-            const confirmed = window.confirm('¿Estás seguro que deseas cerrar sesión?');
-            if (confirmed) logout();
-        } else {
-            Alert.alert('Cerrar Sesión', '¿Estás seguro que deseas salir?', [
-                { text: 'Cancelar', style: 'cancel' },
-                { text: 'Salir', style: 'destructive', onPress: logout },
-            ]);
-        }
+    const handleLogout = async () => {
+        const confirmed = await showConfirm('Cerrar sesión', 'Tendrás que volver a iniciar sesión para usar el marketplace.', 'Cerrar sesión');
+        if (confirmed) logout();
     };
 
     const handleSupport = async () => {
         const supportEmail = 'soporte.marketplaceitsur@gmail.com';
-        const subject = 'Ayuda y Soporte - Marketplace ITSUR';
+        const subject = 'Ayuda y soporte - Marketplace ITSUR';
         const body = `Hola equipo de soporte,\n\n` +
             `Datos del usuario:\n` +
             `- Nombre: ${user.displayName}\n` +
@@ -121,11 +119,11 @@ export default function ProfileScreen() {
                 if (Platform.OS === 'web') {
                     window.location.href = url;
                 } else {
-                    Alert.alert('Error', 'No se pudo abrir la aplicación de correo.');
+                    showAlert('No se pudo abrir el correo', 'Escríbenos a soporte.marketplaceitsur@gmail.com.');
                 }
             }
         } catch (error) {
-            Alert.alert('Error', 'Ocurrió un error al intentar contactar a soporte.');
+            showAlert('No se pudo abrir el correo', 'Escríbenos a soporte.marketplaceitsur@gmail.com.');
         }
     };
 
@@ -134,11 +132,11 @@ export default function ProfileScreen() {
             style={styles.root} 
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{
-                paddingBottom: isMobileWeb ? (30 + getSafeBottomInset(insets.bottom)) : 40
+                paddingBottom: tabBarSpace
             }}
         >
             {/* Header banner */}
-            <View style={[styles.headerBanner, { paddingTop: getSafeTopInset(insets.top) + 16 }]}>
+            <View style={styles.headerBanner}>
                 {/* Avatar */}
                 <View style={styles.avatarWrapper}>
                     <View style={styles.avatar}>
@@ -148,11 +146,11 @@ export default function ProfileScreen() {
                             <Text style={styles.avatarText}>{initials}</Text>
                         )}
                     </View>
-                    <View style={[styles.roleBadge, { backgroundColor: role.color }]}>
+                    <View style={styles.roleBadge}>
                         <Text style={styles.roleBadgeText}>{role.label}</Text>
                     </View>
                 </View>
-                <Text style={styles.name}>{user.displayName}</Text>
+                <Text style={styles.name} accessibilityRole="header">{user.displayName}</Text>
                 <Text style={styles.email}>{user.email}</Text>
                 {user.role === Role.EXTERNAL && user.expiresAt && (
                     <Text style={styles.email}>Cuenta externa · vigente {daysUntil(user.expiresAt)} días más</Text>
@@ -201,15 +199,15 @@ export default function ProfileScreen() {
 
             {/* Menu items */}
             <View style={styles.menuCard}>
-                <Text style={styles.menuSection}>Mi Actividad</Text>
+                <Text style={styles.menuSection} accessibilityRole="header">Mi actividad</Text>
                 <MenuItem
                     icon="cube-outline"
-                    label="Mis Publicaciones"
+                    label="Mis publicaciones"
                     onPress={() => router.push('/products/my-products')}
                 />
                 <MenuItem
                     icon="swap-horizontal-outline"
-                    label="Mis Transacciones"
+                    label="Mis transacciones"
                     onPress={() => router.push('/transactions/history')}
                 />
                 {canInvite(user.role) && (
@@ -222,7 +220,7 @@ export default function ProfileScreen() {
                 {isAdminRole(user.role) && (
                     <MenuItem
                         icon="shield-checkmark-outline"
-                        label="Panel de Administrador"
+                        label="Administración"
                         tint={colors.warning}
                         onPress={() => router.push('/admin/dashboard')}
                         badge="Admin"
@@ -231,10 +229,10 @@ export default function ProfileScreen() {
             </View>
 
             <View style={styles.menuCard}>
-                <Text style={styles.menuSection}>Cuenta</Text>
+                <Text style={styles.menuSection} accessibilityRole="header">Cuenta</Text>
                 <MenuItem
                     icon="person-outline"
-                    label="Editar Perfil"
+                    label="Editar perfil"
                     onPress={() => router.push('/profile/edit')}
                 />
                 <MenuItem
@@ -245,18 +243,18 @@ export default function ProfileScreen() {
                 />
                 <MenuItem
                     icon="help-circle-outline"
-                    label="Ayuda y Soporte"
+                    label="Ayuda y soporte"
                     onPress={handleSupport}
                 />
             </View>
 
             {/* Logout */}
-            <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout} activeOpacity={0.7}>
+            <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout} activeOpacity={0.7} accessibilityRole="button">
                 <Ionicons name="log-out-outline" size={20} color={colors.error} />
-                <Text style={styles.logoutText}>Cerrar Sesión</Text>
+                <Text style={styles.logoutText}>Cerrar sesión</Text>
             </TouchableOpacity>
 
-            <Text style={styles.versionText}>Marketplace ITSUR v1.0</Text>
+            <Text style={styles.versionText}>Marketplace {school?.shortName ?? ''}</Text>
         </ScrollView>
     );
 }
@@ -269,9 +267,9 @@ const styles = StyleSheet.create({
     headerBanner: {
         backgroundColor: colors.primary,
         alignItems: 'center',
-        paddingTop: 28,
-        paddingBottom: 36,
-        paddingHorizontal: 20,
+        paddingTop: spacing.xl,
+        paddingBottom: spacing.xxl + spacing.sm,
+        paddingHorizontal: spacing.xl,
     },
     avatarWrapper: {
         alignItems: 'center',
@@ -295,33 +293,35 @@ const styles = StyleSheet.create({
     avatarText: {
         fontSize: 32,
         fontWeight: '800',
+        fontFamily: fontFor('800'),
         color: '#fff',
         letterSpacing: 1,
     },
     roleBadge: {
         marginTop: -12,
-        paddingHorizontal: 12,
+        paddingHorizontal: spacing.md,
         paddingVertical: 3,
-        borderRadius: 20,
+        borderRadius: radius.pill,
         borderWidth: 2,
-        borderColor: '#fff',
+        borderColor: colors.primary,
+        backgroundColor: colors.accent,
     },
     roleBadgeText: {
-        fontSize: 11,
-        fontWeight: '700',
-        color: '#fff',
-        textTransform: 'capitalize',
+        fontSize: 12,
+        fontFamily: fontFor('700'),
+        color: colors.primary,
     },
     name: {
-        fontSize: 20,
-        fontWeight: '700',
-        color: '#fff',
+        fontSize: 22,
+        fontFamily: fontFor('800'),
+        color: colors.textOnDark,
         marginBottom: 4,
     },
     email: {
-        fontSize: 13,
-        color: 'rgba(255,255,255,0.7)',
-        marginBottom: 8,
+        fontSize: 14,
+        fontFamily: fontFor('400'),
+        color: 'rgba(255,255,255,0.82)',
+        marginBottom: spacing.sm,
     },
     majorBadge: {
         flexDirection: 'row',
@@ -334,38 +334,37 @@ const styles = StyleSheet.create({
         marginBottom: 10,
     },
     majorText: {
-        fontSize: 11,
+        fontSize: 12,
         fontWeight: '600',
+        fontFamily: fontFor('600'),
         color: '#fff',
     },
     bio: {
-        fontSize: 12,
-        color: 'rgba(255,255,255,0.85)',
+        fontSize: 14,
+        fontFamily: fontFor('400'),
+        color: 'rgba(255,255,255,0.88)',
         textAlign: 'center',
-        fontStyle: 'italic',
-        paddingHorizontal: 30,
+        maxWidth: 420,
     },
     statsRow: {
         flexDirection: 'row',
         backgroundColor: colors.surface,
-        marginHorizontal: 16,
-        marginTop: -20,
-        borderRadius: 16,
-        paddingVertical: 16,
+        marginHorizontal: spacing.lg,
+        marginTop: -spacing.xl,
+        borderRadius: radius.md,
+        borderWidth: 1,
+        borderColor: colors.border,
+        paddingVertical: spacing.lg,
         justifyContent: 'space-around',
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.08,
-        shadowRadius: 12,
-        elevation: 5,
-        marginBottom: 16,
+        marginBottom: spacing.lg,
     },
     statItem: { alignItems: 'center' },
     statRatingRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
     statValue: {
-        fontSize: 20,
-        fontWeight: '800',
+        fontSize: 22,
+        fontFamily: fontFor('800'),
         color: colors.text,
+        fontVariant: ['tabular-nums'],
     },
     statLabel: {
         ...typography.presets.caption,
@@ -378,39 +377,33 @@ const styles = StyleSheet.create({
     },
     menuCard: {
         backgroundColor: colors.surface,
-        borderRadius: 16,
-        marginHorizontal: 16,
-        marginBottom: 16,
-        paddingTop: 4,
-        paddingBottom: 4,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.04,
-        shadowRadius: 6,
-        elevation: 2,
+        borderRadius: radius.md,
+        borderWidth: 1,
+        borderColor: colors.border,
+        marginHorizontal: spacing.lg,
+        marginBottom: spacing.lg,
+        paddingVertical: spacing.xs,
     },
     menuSection: {
-        ...typography.presets.caption,
-        color: colors.textMuted,
-        fontWeight: '700',
-        textTransform: 'uppercase',
-        letterSpacing: 0.8,
-        paddingHorizontal: 16,
-        paddingTop: 14,
-        paddingBottom: 4,
+        fontSize: 14,
+        fontFamily: fontFor('700'),
+        color: colors.textSecondary,
+        paddingHorizontal: spacing.lg,
+        paddingTop: spacing.md,
+        paddingBottom: spacing.xs,
     },
     menuItem: {
         flexDirection: 'row',
         alignItems: 'center',
-        paddingHorizontal: 16,
-        paddingVertical: 14,
-        gap: 12,
-        borderTopWidth: 0,
+        paddingHorizontal: spacing.lg,
+        minHeight: 52,
+        gap: spacing.md,
     },
     menuItemIcon: {
         width: 36,
         height: 36,
-        borderRadius: 10,
+        borderRadius: radius.sm,
+        backgroundColor: colors.primaryTint,
         justifyContent: 'center',
         alignItems: 'center',
     },
@@ -421,32 +414,32 @@ const styles = StyleSheet.create({
     },
     badge: {
         backgroundColor: colors.accent,
-        paddingHorizontal: 8,
+        paddingHorizontal: spacing.sm,
         paddingVertical: 2,
-        borderRadius: 10,
+        borderRadius: radius.pill,
     },
     badgeText: {
-        fontSize: 10,
-        fontWeight: '700',
-        color: colors.primaryDark,
+        fontSize: 12,
+        fontFamily: fontFor('700'),
+        color: colors.primary,
     },
     logoutBtn: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
-        gap: 10,
-        marginHorizontal: 16,
-        marginBottom: 12,
-        padding: 14,
-        borderRadius: 14,
-        backgroundColor: colors.errorLight,
-        borderWidth: 1.5,
-        borderColor: colors.error + '40',
+        gap: spacing.sm,
+        marginHorizontal: spacing.lg,
+        marginBottom: spacing.md,
+        minHeight: 48,
+        borderRadius: radius.sm,
+        backgroundColor: colors.surface,
+        borderWidth: 1,
+        borderColor: colors.border,
     },
     logoutText: {
         ...typography.presets.bodyMedium,
         color: colors.error,
-        fontWeight: '700',
+        fontFamily: fontFor('600'),
     },
     versionText: {
         ...typography.presets.caption,

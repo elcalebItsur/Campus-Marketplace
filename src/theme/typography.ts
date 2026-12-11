@@ -1,8 +1,9 @@
 import { TextStyle } from 'react-native';
+import { fontFor } from './fontFamilies';
 
 export const typography = {
     sizes: {
-        xs: 11,
+        xs: 12,
         sm: 13,
         md: 15,
         lg: 18,
@@ -27,33 +28,41 @@ export const typography = {
         screenTitle: {
             fontSize: 22,
             fontWeight: '700' as TextStyle['fontWeight'],
+            fontFamily: fontFor('700'),
             letterSpacing: -0.3,
         },
         sectionTitle: {
             fontSize: 16,
             fontWeight: '600' as TextStyle['fontWeight'],
+            fontFamily: fontFor('600'),
             letterSpacing: 0,
         },
         body: {
             fontSize: 15,
             fontWeight: '400' as TextStyle['fontWeight'],
+            fontFamily: fontFor('400'),
         },
         bodyMedium: {
             fontSize: 15,
             fontWeight: '500' as TextStyle['fontWeight'],
+            fontFamily: fontFor('500'),
         },
         caption: {
-            fontSize: 12,
+            fontSize: 13,
             fontWeight: '400' as TextStyle['fontWeight'],
+            fontFamily: fontFor('400'),
         },
         label: {
-            fontSize: 13,
+            fontSize: 14,
             fontWeight: '500' as TextStyle['fontWeight'],
-            letterSpacing: 0.1,
+            fontFamily: fontFor('500'),
+            letterSpacing: 0,
         },
         price: {
+            fontVariant: ['tabular-nums'] as TextStyle['fontVariant'],
             fontSize: 18,
             fontWeight: '700' as TextStyle['fontWeight'],
+            fontFamily: fontFor('700'),
         },
     },
 };

@@ -23,6 +23,7 @@ import { DEFAULT_EXTERNAL_VALIDITY_DAYS, EXTERNAL_MAX_REPORTS, EXTERNAL_VALIDITY
 import { colors } from '@/theme/colors';
 import { typography } from '@/theme/typography';
 import { AppButton } from '@/components/ui/AppButton';
+import { fontFor } from '@/theme/fonts';
 
 type Tab = 'pending' | 'active' | 'attention';
 
@@ -178,7 +179,7 @@ function ExternalCard({ external, admin }: { external: User; admin: User }) {
 
             {state === 'reported' && (
                 <>
-                    <Text style={styles.hint}>Revisa los reportes en "Gestionar reportes". Si eran infundados, restablécelos para devolverle el acceso.</Text>
+                    <Text style={styles.hint}>Revisa sus reportes en Reportes. Si eran infundados, restablécelos para devolverle el acceso.</Text>
                     <View style={styles.row}>
                         <AppButton title="Suspender" variant="danger" onPress={suspend} disabled={busy} fullWidth={false} style={styles.flexBtn} />
                         <AppButton title="Restablecer reportes" onPress={() => run(() => resetReportCount(external.id))} loading={busy} fullWidth={false} style={styles.flexBtn} />
@@ -267,7 +268,7 @@ const styles = StyleSheet.create({
     tabs: { flexDirection: 'row', backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border },
     tab: { flex: 1, paddingVertical: 14, alignItems: 'center', borderBottomWidth: 2, borderBottomColor: 'transparent' },
     tabActive: { borderBottomColor: colors.warning },
-    tabText: { ...typography.presets.caption, color: colors.textMuted, fontWeight: '600' },
+    tabText: { ...typography.presets.caption, color: colors.textMuted, fontWeight: '600', fontFamily: fontFor('600') },
     tabTextActive: { color: colors.text },
     content: { padding: 16, paddingBottom: 40, maxWidth: 720, width: '100%', alignSelf: 'center' },
     card: { backgroundColor: colors.surface, borderRadius: 16, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: colors.border },
@@ -275,7 +276,7 @@ const styles = StyleSheet.create({
     name: { ...typography.presets.bodyMedium, color: colors.text },
     meta: { ...typography.presets.caption, color: colors.textMuted, marginTop: 2 },
     badge: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
-    badgeText: { fontSize: 12, fontWeight: '700' },
+    badgeText: { fontSize: 12, fontWeight: '700', fontFamily: fontFor('700') },
     facts: { marginTop: 12, gap: 6 },
     fact: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     factText: { ...typography.presets.caption, color: colors.textSecondary },
@@ -285,11 +286,11 @@ const styles = StyleSheet.create({
     },
     idBtnText: { ...typography.presets.bodyMedium, color: colors.primary },
     idImage: { width: '100%', height: 220, marginTop: 14, borderRadius: 12, backgroundColor: colors.backgroundAlt },
-    fieldLabel: { ...typography.presets.caption, color: colors.textSecondary, marginTop: 14, marginBottom: 8, fontWeight: '600' },
+    fieldLabel: { ...typography.presets.caption, color: colors.textSecondary, marginTop: 14, marginBottom: 8, fontWeight: '600', fontFamily: fontFor('600') },
     chips: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
     chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
     chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-    chipText: { ...typography.presets.caption, color: colors.textSecondary, fontWeight: '600' },
+    chipText: { ...typography.presets.caption, color: colors.textSecondary, fontWeight: '600', fontFamily: fontFor('600') },
     chipTextActive: { color: '#fff' },
     row: { flexDirection: 'row', gap: 10, marginTop: 14 },
     flexBtn: { flex: 1 },

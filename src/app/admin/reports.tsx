@@ -18,6 +18,7 @@ import { getReports, updateReportStatus, adminDeleteProduct } from '@/services/r
 import { createNotification } from '@/services/notificationService';
 import { showConfirm, showAlert } from '@/utils/crossPlatformAlert';
 import { logger } from '@/utils/logger';
+import { fontFor } from '@/theme/fonts';
 
 type FilterTab = 'pending' | 'all';
 
@@ -249,7 +250,7 @@ const styles = StyleSheet.create({
     tab: { flex: 1, paddingVertical: 14, alignItems: 'center', borderBottomWidth: 3, borderBottomColor: 'transparent' },
     tabActive: { borderBottomColor: colors.primary },
     tabText: { ...typography.presets.bodyMedium, color: colors.textMuted },
-    tabTextActive: { color: colors.primary, fontWeight: '700' },
+    tabTextActive: { color: colors.primary, fontWeight: '700', fontFamily: fontFor('700') },
 
     center: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12, padding: 32 },
     emptyTitle: { ...typography.presets.sectionTitle, color: colors.text },
@@ -259,9 +260,9 @@ const styles = StyleSheet.create({
     card: { backgroundColor: colors.surface, borderRadius: 16, padding: 16, gap: 8, shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 4, elevation: 2 },
     cardHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     typeBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 20 },
-    typeBadgeText: { ...typography.presets.caption, fontWeight: '600' },
+    typeBadgeText: { ...typography.presets.caption, fontWeight: '600', fontFamily: fontFor('600') },
     statusDot: { width: 8, height: 8, borderRadius: 4, marginLeft: 'auto' },
-    statusLabel: { ...typography.presets.caption, fontWeight: '600' },
+    statusLabel: { ...typography.presets.caption, fontWeight: '600', fontFamily: fontFor('600') },
 
     targetTitle: { ...typography.presets.bodyMedium, color: colors.text },
     reason: { ...typography.presets.caption, color: colors.textSecondary },
@@ -274,7 +275,7 @@ const styles = StyleSheet.create({
     actions: { flexDirection: 'row', gap: 10, marginTop: 6 },
     actionBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, borderRadius: 10 },
     dismissBtn: { backgroundColor: colors.backgroundAlt, borderWidth: 1, borderColor: colors.border },
-    dismissBtnText: { ...typography.presets.caption, color: colors.textMuted, fontWeight: '600' },
+    dismissBtnText: { ...typography.presets.caption, color: colors.textMuted, fontWeight: '600', fontFamily: fontFor('600') },
     deleteBtn: { backgroundColor: colors.error },
-    deleteBtnText: { ...typography.presets.caption, color: '#fff', fontWeight: '600' },
+    deleteBtnText: { ...typography.presets.caption, color: '#fff', fontWeight: '600', fontFamily: fontFor('600') },
 });

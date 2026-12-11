@@ -11,6 +11,7 @@ import { AppButton } from '@/components/ui/AppButton';
 import { AppInput } from '@/components/ui/AppInput';
 import { Ionicons } from '@expo/vector-icons';
 import { loginAdmin } from '@/services/authService';
+import { fontFor } from '@/theme/fonts';
 
 export default function AdminLogin() {
     const [email, setEmail] = useState('');
@@ -197,10 +198,12 @@ const styles = StyleSheet.create({
     appName: {
         fontSize: 24,
         fontWeight: 'bold',
+        fontFamily: fontFor('bold'),
         color: '#fff',
     },
     appNameSub: {
         fontSize: 12,
+        fontFamily: fontFor(),
         color: 'rgba(255,255,255,0.8)',
         textTransform: 'uppercase',
         letterSpacing: 2,

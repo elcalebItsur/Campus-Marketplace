@@ -32,34 +32,14 @@ import { AppButton } from '@/components/ui/AppButton';
 import { ReviewModal } from '@/components/ui/ReviewModal';
 import { UserAvatar } from '@/components/ui/UserAvatar';
 import { logger } from '@/utils/logger';
-
-const CATEGORY_COLORS: Record<string, string> = {
-    libros: '#2B6CB0', electronica: '#6B46C1', ropa: '#C05621',
-    papeleria: '#276749', servicios: '#B7791F', otros: '#4A5568',
-};
-
-const CONDITION_LABELS: Record<string, string> = {
-    new: 'Nuevo', like_new: 'Como Nuevo', good: 'Buen Estado', acceptable: 'Aceptable',
-};
-
-const CONDITION_COLORS: Record<string, { bg: string; text: string }> = {
-    new: { bg: '#F0FFF4', text: '#276749' },
-    like_new: { bg: '#EBF8FF', text: '#2B6CB0' },
-    good: { bg: '#FFFFF0', text: '#B7791F' },
-    acceptable: { bg: '#FFF5F5', text: '#C53030' },
-};
-
-function getCategoryIcon(cat: string): keyof typeof Ionicons.glyphMap {
-    const map: Record<string, keyof typeof Ionicons.glyphMap> = {
-        libros: 'book-outline',
-        electronica: 'laptop-outline',
-        ropa: 'shirt-outline',
-        papeleria: 'pencil-outline',
-        servicios: 'construct-outline',
-        otros: 'cube-outline',
-    };
-    return map[cat] || 'cube-outline';
-}
+import { fontFor } from '@/theme/fonts';
+import { conditionLabel } from '@/constants/products';
+import { categoryIcon } from '@/components/product/ProductCard';
+import { GlassSurface } from '@/components/ui/GlassSurface';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { elevation, radius, spacing } from '@/theme/tokens';
+import { formatPrice } from '@/utils/text';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function ProductDetailScreen() {
     const { id } = useLocalSearchParams<{ id: string }>();
@@ -97,8 +77,8 @@ export default function ProductDetailScreen() {
     const imageHeight = isDesktop ? Math.max(500, height - 160) : Math.min(width * 0.75, 400);
     const itemWidth = isDesktop ? Math.min(600, width * 0.45) : width;
     const isOwner = product?.sellerId === user?.id;
-    const catColor = CATEGORY_COLORS[product?.category?.toLowerCase() ?? 'otros'] ?? '#4A5568';
-    const conditionStyle = CONDITION_COLORS[product?.condition ?? 'good'];
+    const reduceMotion = useReducedMotion();
+    const insets = useSafeAreaInsets();
 
     useEffect(() => {
         if (!id) return;
@@ -137,20 +117,79 @@ export default function ProductDetailScreen() {
 
     useEffect(() => {
         if (!loading && product) {
+            if (reduceMotion) {
+                fadeAnim.setValue(1);
+                slideAnim.setValue(0);
+                return;
+            }
             Animated.parallel([
                 Animated.timing(fadeAnim, {
                     toValue: 1,
-                    duration: 600,
+                    duration: 200,
                     useNativeDriver: true,
                 }),
                 Animated.timing(slideAnim, {
                     toValue: 0,
-                    duration: 600,
+                    duration: 200,
                     useNativeDriver: true,
                 })
             ]).start();
         }
-    }, [loading, product]);
+    }, [loading, product, reduceMotion]);
+
+    const handleContact = async () => {
+        if (!user || !product || contactingLoading) return;
+        setContactingLoading(true);
+        
+        try {
+            // Fetch seller photo for synchronization
+            let sellerPhoto: string | null = null;
+            try {
+                const sellerDoc = await getDoc(doc(db, 'users', product.sellerId));
+                if (sellerDoc.exists()) {
+                    sellerPhoto = sellerDoc.data().photoURL || null;
+                }
+            } catch (e) {
+                logger.error("Error fetching seller photo");
+            }
+
+            const { chatId, isNew, error } = await getOrCreateChat({
+                buyerId: user.id,
+                buyerName: user.displayName,
+                buyerPhoto: user.photoURL,
+                sellerId: product.sellerId,
+                sellerName: product.sellerName,
+                sellerPhoto: sellerPhoto,
+                schoolId: product.schoolId,
+                productId: product.id,
+                productTitle: product.title,
+                productImage: product.images?.[0],
+                productPrice: product.price,
+            });
+            if (error || !chatId) {
+                showAlert('No se pudo abrir el chat', error ?? 'Intenta de nuevo en un momento.');
+                return;
+            }
+
+            // Automatically send interest message if it's a new conversation
+            if (isNew) {
+                await sendMessage(
+                    chatId,
+                    user.id,
+                    user.displayName,
+                    `¡Hola! Me interesa tu producto: "${product.title}"`,
+                    user.photoURL
+                );
+            }
+
+            router.push(`/chat/${chatId}`);
+        } catch (e) {
+            logger.error('Contact seller error:', e);
+            showAlert('Error', 'No se pudo contactar al vendedor. Intenta de nuevo.');
+        } finally {
+            setContactingLoading(false);
+        }
+    };
 
     const handleMarkAsSold = async () => {
         if (!product || !user) return;
@@ -298,7 +337,7 @@ export default function ProductDetailScreen() {
         if (!product) return;
         await Share.share({
             title: product.title,
-            message: `${product.title} — $${product.price.toFixed(2)} en Marketplace ${school?.shortName ?? ''}`,
+            message: `${product.title} — ${formatPrice(product.price)} en Marketplace ${school?.shortName ?? ''}`,
         });
     };
 
@@ -351,8 +390,8 @@ export default function ProductDetailScreen() {
                 options={{
                     title: product.title,
                     headerRight: () => (
-                        <TouchableOpacity onPress={handleShare} style={styles.headerBtn}>
-                            <Ionicons name="share-outline" size={22} color={colors.textOnDark} />
+                        <TouchableOpacity onPress={handleShare} style={styles.headerBtn} accessibilityRole="button" accessibilityLabel="Compartir" hitSlop={10}>
+                            <Ionicons name="share-outline" size={22} color={colors.primary} />
                         </TouchableOpacity>
                     ),
                 }}
@@ -401,18 +440,14 @@ export default function ProductDetailScreen() {
                             )}
                         </>
                     ) : (
-                        <View style={[styles.imageFallback, { backgroundColor: catColor }]}>
-                            <Ionicons
-                                name={getCategoryIcon(product.category)}
-                                size={80}
-                                color="rgba(255,255,255,0.9)"
-                            />
+                        <View style={styles.imageFallback}>
+                            <Ionicons name={categoryIcon(product.category)} size={72} color={colors.primary} />
                         </View>
                     )}
                     {/* Status overlay */}
                     {product.status === 'sold' && (
                         <View style={styles.soldOverlay}>
-                            <Text style={styles.soldOverlayText}>VENDIDO</Text>
+                            <Text style={styles.soldOverlayText}>Vendido</Text>
                         </View>
                     )}
                 </View>
@@ -421,7 +456,7 @@ export default function ProductDetailScreen() {
                 <ScrollView 
                     style={isDesktop ? styles.contentDesktop : styles.scrollView} 
                     showsVerticalScrollIndicator={false}
-                    contentContainerStyle={isDesktop ? styles.scrollContentDesktop : undefined}
+                    contentContainerStyle={isDesktop ? styles.scrollContentDesktop : { paddingBottom: !isOwner && product.status === 'active' ? 96 + insets.bottom : spacing.xl }}
                 >
                     <Animated.View style={[
                         styles.content,
@@ -429,22 +464,23 @@ export default function ProductDetailScreen() {
                     ]}>
                         {/* Price + badges row */}
                         <View style={styles.priceBadgesRow}>
-                            <Text style={styles.price}>${product.price.toFixed(2)}</Text>
-                            <View style={[styles.conditionBadge, { backgroundColor: conditionStyle.bg }]}>
-                                <Text style={[styles.conditionText, { color: conditionStyle.text }]}>
-                                    {CONDITION_LABELS[product.condition ?? 'good']}
-                                </Text>
+                            <View style={styles.priceTag}>
+                                <Text style={styles.price}>{formatPrice(product.price)}</Text>
+                            </View>
+                            <View style={styles.conditionBadge}>
+                                <Ionicons name="sparkles-outline" size={14} color={colors.textSecondary} />
+                                <Text style={styles.conditionText}>{conditionLabel(product.condition)}</Text>
                             </View>
                         </View>
 
                         {/* Title */}
-                        <Text style={styles.title}>{product.title}</Text>
+                        <Text style={styles.title} accessibilityRole="header">{product.title}</Text>
 
                     {/* Meta row */}
                     <View style={styles.metaRow}>
-                        <View style={[styles.categoryPill, { backgroundColor: catColor + '20', borderColor: catColor + '50' }]}>
-                            <Ionicons name={getCategoryIcon(product.category)} size={12} color={catColor} />
-                            <Text style={[styles.categoryText, { color: catColor }]}>
+                        <View style={styles.categoryPill}>
+                            <Ionicons name={categoryIcon(product.category)} size={14} color={colors.textSecondary} />
+                            <Text style={styles.categoryText}>
                                 {product.category}
                             </Text>
                         </View>
@@ -464,7 +500,7 @@ export default function ProductDetailScreen() {
 
                     {/* Description */}
                     <View style={styles.sectionContainer}>
-                        <Text style={styles.sectionLabel}>Descripción</Text>
+                        <Text style={styles.sectionLabel} accessibilityRole="header">Descripción</Text>
                         <Text style={styles.description}>{product.description}</Text>
                     </View>
 
@@ -472,7 +508,7 @@ export default function ProductDetailScreen() {
 
                     {/* Seller details */}
                     <View style={styles.sectionContainer}>
-                        <Text style={styles.sectionLabel}>Vendedor</Text>
+                        <Text style={styles.sectionLabel} accessibilityRole="header">Quién lo vende</Text>
                         <View style={styles.sellerCard}>
                             <UserAvatar 
                                 userId={product.sellerId} 
@@ -549,79 +585,27 @@ export default function ProductDetailScreen() {
                                 <Text style={styles.confirmTxTitle}>¡Felicidades por tu compra!</Text>
                                 <Text style={styles.confirmTxSub}>El vendedor marcó este producto como vendido para ti.</Text>
                                 <AppButton
-                                    title="Confirmar Recepción"
+                                    title="Confirmar que lo recibí"
                                     onPress={handleConfirmTransaction}
                                     variant="accent"
                                     loading={confirmingTx}
-                                    icon={<Ionicons name="gift-outline" size={18} color="#fff" />}
+                                    icon={<Ionicons name="gift-outline" size={18} color={colors.primary} />}
                                 />
                             </View>
                         ) : (
                             // Buyer actions — active product or normal sold view
                             product.status === 'active' && (
                                 <View style={styles.actionsCol}>
-                                    <AppButton
-                                        title={contactingLoading ? 'Abriendo chat...' : 'Contactar Vendedor'}
+                                    {isDesktop && <AppButton
+                                        title={contactingLoading ? 'Abriendo chat…' : 'Escribir al vendedor'}
                                         loading={contactingLoading}
                                         disabled={contactingLoading}
-                                        onPress={async () => {
-                                            if (!user || contactingLoading) return;
-                                            setContactingLoading(true);
-                                            
-                                            try {
-                                                // Fetch seller photo for synchronization
-                                                let sellerPhoto: string | null = null;
-                                                try {
-                                                    const sellerDoc = await getDoc(doc(db, 'users', product.sellerId));
-                                                    if (sellerDoc.exists()) {
-                                                        sellerPhoto = sellerDoc.data().photoURL || null;
-                                                    }
-                                                } catch (e) {
-                                                    logger.error("Error fetching seller photo");
-                                                }
-
-                                                const { chatId, isNew, error } = await getOrCreateChat({
-                                                    buyerId: user.id,
-                                                    buyerName: user.displayName,
-                                                    buyerPhoto: user.photoURL,
-                                                    sellerId: product.sellerId,
-                                                    sellerName: product.sellerName,
-                                                    sellerPhoto: sellerPhoto,
-                                                    schoolId: product.schoolId,
-                                                    productId: product.id,
-                                                    productTitle: product.title,
-                                                    productImage: product.images?.[0],
-                                                    productPrice: product.price,
-                                                });
-                                                if (error || !chatId) {
-                                                    showAlert('Error', error ?? 'No se pudo abrir el chat');
-                                                    return;
-                                                }
-
-                                                // Automatically send interest message if it's a new conversation
-                                                if (isNew) {
-                                                    await sendMessage(
-                                                        chatId,
-                                                        user.id,
-                                                        user.displayName,
-                                                        `¡Hola! Me interesa tu producto: "${product.title}"`,
-                                                        user.photoURL
-                                                    );
-                                                }
-
-                                                router.push(`/chat/${chatId}`);
-                                            } catch (e) {
-                                                logger.error('Contact seller error:', e);
-                                                showAlert('Error', 'No se pudo contactar al vendedor. Intenta de nuevo.');
-                                            } finally {
-                                                setContactingLoading(false);
-                                            }
-                                        }}
-                                        icon={<Ionicons name="chatbubble-outline" size={18} color="#fff" />}
-                                    />
+                                        onPress={handleContact}
+                                        icon={<Ionicons name="chatbubble-outline" size={18} color={colors.textOnDark} />}
+                                    />}
                                     {!alreadyReviewed ? (
                                         <AppButton
-                                            title="Calificar Vendedor"
+                                            title="Calificar al vendedor"
                                             variant="secondary"
                                             onPress={() => setShowReviewModal(true)}
                                             icon={<Ionicons name="star-outline" size={18} color={colors.primary} />}
@@ -696,6 +680,24 @@ export default function ProductDetailScreen() {
                     )}
                     </Animated.View>
                 </ScrollView>
+
+                {/* Barra fija de cristal: precio + acción principal siempre a la vista en móvil */}
+                {!isDesktop && !isOwner && product.status === 'active' && (
+                    <GlassSurface style={[styles.actionBar, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
+                        <View style={styles.actionBarPrice}>
+                            <Text style={styles.actionBarPriceText}>{formatPrice(product.price)}</Text>
+                            <Text style={styles.actionBarCondition} numberOfLines={1}>{conditionLabel(product.condition)}</Text>
+                        </View>
+                        <AppButton
+                            title={contactingLoading ? 'Abriendo chat…' : 'Escribir al vendedor'}
+                            loading={contactingLoading}
+                            onPress={handleContact}
+                            fullWidth={false}
+                            style={styles.actionBarBtn}
+                            icon={<Ionicons name="chatbubble-outline" size={18} color={colors.textOnDark} />}
+                        />
+                    </GlassSurface>
+                )}
         </View>
 
             {/* Review modal */}
@@ -706,7 +708,7 @@ export default function ProductDetailScreen() {
                     onSuccess={() => {
                         setShowReviewModal(false);
                         setAlreadyReviewed(true);
-                        Alert.alert('¡Gracias!', 'Tu reseña fue publicada exitosamente 🌟');
+                        showAlert('Reseña publicada', 'Gracias por calificar al vendedor.');
                     }}
                     sellerId={product.sellerId}
                     sellerName={product.sellerName}
@@ -876,11 +878,31 @@ export default function ProductDetailScreen() {
 }
 
 const styles = StyleSheet.create({
+    priceTag: { backgroundColor: colors.accent, borderRadius: radius.xs, paddingHorizontal: spacing.sm, paddingVertical: 2 },
+    actionBar: {
+        position: 'absolute',
+        left: 0,
+        right: 0,
+        bottom: 0,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.md,
+        paddingHorizontal: spacing.lg,
+        paddingTop: spacing.md,
+        borderLeftWidth: 0,
+        borderRightWidth: 0,
+        borderBottomWidth: 0,
+        ...elevation.floating,
+    },
+    actionBarPrice: { flex: 1, minWidth: 0 },
+    actionBarPriceText: { fontSize: 20, fontFamily: fontFor('800'), color: colors.primary, fontVariant: ['tabular-nums'] },
+    actionBarCondition: { fontSize: 13, fontFamily: fontFor('400'), color: colors.textSecondary },
+    actionBarBtn: { flexShrink: 0 },
     root: { flex: 1, backgroundColor: colors.background },
     rootDesktop: { flexDirection: 'row', padding: 20, gap: 20 },
     center: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12, padding: 24 },
     emptyTitle: { ...typography.presets.sectionTitle, color: colors.text },
-    headerBtn: { padding: 4 },
+    headerBtn: { padding: 6 },
 
     scrollView: { flex: 1 },
     contentDesktop: { flex: 1, backgroundColor: colors.surface, borderRadius: 20, overflow: 'hidden' },
@@ -909,41 +931,41 @@ const styles = StyleSheet.create({
         backgroundColor: '#fff',
         width: 20,
     },
-    imageFallback: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+    imageFallback: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.primaryTint },
     soldOverlay: {
         ...StyleSheet.absoluteFillObject,
         backgroundColor: 'rgba(0,0,0,0.55)',
         justifyContent: 'center',
         alignItems: 'center',
     },
-    soldOverlayText: { color: '#fff', fontSize: 32, fontWeight: '900', letterSpacing: 4 },
+    soldOverlayText: { color: colors.textOnDark, fontSize: 28, fontFamily: fontFor('800') },
 
     content: { padding: 20, paddingBottom: 40 },
     sectionContainer: { marginBottom: 4 },
 
     priceBadgesRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
-    price: { fontSize: 32, fontWeight: '900', color: colors.primary, letterSpacing: -0.5 },
-    conditionBadge: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.1, shadowRadius: 2 },
-    conditionText: { fontSize: 13, fontWeight: '700', textTransform: 'uppercase' },
+    price: { fontSize: 26, fontFamily: fontFor('800'), color: colors.primary, fontVariant: ['tabular-nums'] },
+    conditionBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: spacing.md, minHeight: 32, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+    conditionText: { fontSize: 14, fontFamily: fontFor('600'), color: colors.textSecondary },
 
-    title: { fontSize: 24, fontWeight: '800', color: colors.text, lineHeight: 32, marginBottom: 16 },
+    title: { fontSize: 26, fontFamily: fontFor('800'), color: colors.text, lineHeight: 32, letterSpacing: -0.3, marginBottom: spacing.md },
 
     metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 8 },
-    categoryPill: { borderWidth: 1, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 5, flexDirection: 'row', alignItems: 'center', gap: 6 },
-    categoryText: { fontSize: 13, fontWeight: '600', textTransform: 'capitalize' },
+    categoryPill: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, borderRadius: radius.pill, paddingHorizontal: spacing.md, minHeight: 32, flexDirection: 'row', alignItems: 'center', gap: 6 },
+    categoryText: { fontSize: 14, fontFamily: fontFor('500'), color: colors.textSecondary },
     locationRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-    locationText: { fontSize: 13, color: colors.textSecondary, fontWeight: '500' },
+    locationText: { fontSize: 13, color: colors.textSecondary, fontWeight: '500', fontFamily: fontFor('500') },
     viewRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-    viewText: { fontSize: 13, color: colors.textMuted },
+    viewText: { fontSize: 13, fontFamily: fontFor(), color: colors.textMuted },
 
     divider: { height: 1.5, backgroundColor: colors.border, marginVertical: 24, opacity: 0.6 },
 
-    sectionLabel: { ...typography.presets.label, color: colors.textSecondary, textTransform: 'uppercase', letterSpacing: 1.2, marginBottom: 14, fontWeight: '800' },
+    sectionLabel: { fontSize: 17, fontFamily: fontFor('700'), color: colors.text, marginBottom: spacing.md },
     description: { ...typography.presets.body, color: colors.text, lineHeight: 26, fontSize: 16 },
 
     sellerCard: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     sellerAvatar: { width: 48, height: 48, borderRadius: 24, justifyContent: 'center', alignItems: 'center' },
-    sellerAvatarText: { fontSize: 20, fontWeight: '700', color: '#fff' },
+    sellerAvatarText: { fontSize: 20, fontWeight: '700', fontFamily: fontFor('700'), color: '#fff' },
     sellerInfo: { flex: 1 },
     sellerName: { ...typography.presets.bodyMedium, color: colors.text },
     ratingRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
@@ -965,6 +987,7 @@ const styles = StyleSheet.create({
     ownerActionText: {
         fontSize: 14,
         fontWeight: '700',
+        fontFamily: fontFor('700'),
     },
     soldBanner: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.successLight, padding: 14, borderRadius: 12 },
     soldBannerText: { ...typography.presets.bodyMedium, color: colors.success },
@@ -986,7 +1009,7 @@ const styles = StyleSheet.create({
         borderRadius: 12, minWidth: 24, height: 24,
         justifyContent: 'center', alignItems: 'center', paddingHorizontal: 6,
     },
-    reviewCountText: { color: '#fff', fontSize: 12, fontWeight: '800' },
+    reviewCountText: { color: '#fff', fontSize: 12, fontWeight: '800', fontFamily: fontFor('800') },
 
     reviewCard: {
         backgroundColor: colors.backgroundAlt,
@@ -1000,7 +1023,7 @@ const styles = StyleSheet.create({
         justifyContent: 'center', alignItems: 'center',
         flexShrink: 0,
     },
-    reviewAvatarText: { color: '#fff', fontSize: 16, fontWeight: '700' },
+    reviewAvatarText: { color: '#fff', fontSize: 16, fontWeight: '700', fontFamily: fontFor('700') },
     reviewerName: { ...typography.presets.bodyMedium, color: colors.text },
     starsRow: { flexDirection: 'row', gap: 2, marginTop: 2 },
     reviewDate: { ...typography.presets.caption, color: colors.textMuted },
@@ -1046,7 +1069,7 @@ const styles = StyleSheet.create({
         justifyContent: 'center', alignItems: 'center',
         flexShrink: 0,
     },
-    buyerAvatarText: { color: '#fff', fontSize: 18, fontWeight: '700' },
+    buyerAvatarText: { color: '#fff', fontSize: 18, fontWeight: '700', fontFamily: fontFor('700') },
     buyerName: { ...typography.presets.bodyMedium, color: colors.text, flex: 1 },
 
     buyerSkipBtn: { padding: 14, alignItems: 'center', marginTop: 4 },
@@ -1074,6 +1097,7 @@ const styles = StyleSheet.create({
         ...typography.presets.caption,
         color: colors.textMuted,
         fontWeight: '600',
+        fontFamily: fontFor('600'),
     },
     buyerRowActive: {
         borderWidth: 1,
@@ -1125,6 +1149,7 @@ const styles = StyleSheet.create({
     qtyText: {
         fontSize: 20,
         fontWeight: '800',
+        fontFamily: fontFor('800'),
         color: colors.text,
         minWidth: 30,
         textAlign: 'center',

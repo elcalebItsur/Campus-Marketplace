@@ -1,6 +1,6 @@
 import { initializeApp } from "firebase/app";
-import { getAuth, initializeAuth, Auth } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
+import { getAuth, initializeAuth, Auth, connectAuthEmulator } from 'firebase/auth';
+import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -30,6 +30,16 @@ if (Platform.OS === 'web') {
     });
 }
 
-export { auth };
 export const db = getFirestore(app);
+
+// Desarrollo local: EXPO_PUBLIC_USE_EMULATORS=1 conecta con los emuladores de
+// Auth y Firestore (npm run emulators + npm run seed:emulators). En un emulador
+// de Android usa EXPO_PUBLIC_EMULATOR_HOST=10.0.2.2.
+if (process.env.EXPO_PUBLIC_USE_EMULATORS === '1') {
+    const host = process.env.EXPO_PUBLIC_EMULATOR_HOST || '127.0.0.1';
+    connectAuthEmulator(auth, `http://${host}:9099`, { disableWarnings: true });
+    connectFirestoreEmulator(db, host, 8080);
+}
+
+export { auth };
 export const storage = getStorage(app);

@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity, Platform, Modal } from 'react
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '@/theme/colors';
 import { typography } from '@/theme/typography';
+import { fontFor } from '@/theme/fonts';
 
 export const PWAInstallPrompt = () => {
     const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
@@ -99,12 +100,12 @@ export const PWAInstallPrompt = () => {
                         
                         <View style={styles.guideStep}>
                             <View style={styles.stepNumber}><Text style={styles.stepNumberText}>1</Text></View>
-                            <Text style={styles.stepText}>Toca el botón de <Text style={{fontWeight: '700'}}>Compartir</Text> <Ionicons name="share-outline" size={18} color={colors.primary} /> en el menú inferior del navegador.</Text>
+                            <Text style={styles.stepText}>Toca el botón de <Text style={{fontWeight: '700', fontFamily: fontFor('700')}}>Compartir</Text> <Ionicons name="share-outline" size={18} color={colors.primary} /> en el menú inferior del navegador.</Text>
                         </View>
                         
                         <View style={styles.guideStep}>
                             <View style={styles.stepNumber}><Text style={styles.stepNumberText}>2</Text></View>
-                            <Text style={styles.stepText}>Busca y toca en <Text style={{fontWeight: '700'}}>"Añadir a la pantalla de inicio"</Text>.</Text>
+                            <Text style={styles.stepText}>Busca y toca en <Text style={{fontWeight: '700', fontFamily: fontFor('700')}}>"Añadir a la pantalla de inicio"</Text>.</Text>
                         </View>
 
                         <TouchableOpacity 
@@ -159,6 +160,7 @@ const styles = StyleSheet.create({
         ...typography.presets.bodyMedium,
         color: colors.text,
         fontWeight: '700',
+        fontFamily: fontFor('700'),
     },
     subtitle: {
         ...typography.presets.caption,
@@ -175,6 +177,7 @@ const styles = StyleSheet.create({
         color: '#fff',
         fontSize: 13,
         fontWeight: '700',
+        fontFamily: fontFor('700'),
     },
     closeBtn: {
         padding: 4,
@@ -200,6 +203,7 @@ const styles = StyleSheet.create({
     modalTitle: {
         fontSize: 20,
         fontWeight: '800',
+        fontFamily: fontFor('800'),
         color: colors.text,
     },
     guideStep: {
@@ -221,10 +225,12 @@ const styles = StyleSheet.create({
         color: colors.primary,
         fontWeight: '800',
         fontSize: 14,
+        fontFamily: fontFor('800'),
     },
     stepText: {
         flex: 1,
         fontSize: 15,
+        fontFamily: fontFor(),
         color: colors.textSecondary,
         lineHeight: 22,
     },
@@ -240,5 +246,6 @@ const styles = StyleSheet.create({
         color: '#fff',
         fontSize: 16,
         fontWeight: '700',
+        fontFamily: fontFor('700'),
     },
 });

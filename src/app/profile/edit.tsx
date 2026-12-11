@@ -13,6 +13,7 @@ import { AppInput } from '@/components/ui/AppInput';
 import { useAuth } from '@/context/AuthContext';
 import { updateUserProfile } from '@/services/userService';
 import { showAlert } from '@/utils/crossPlatformAlert';
+import { fontFor } from '@/theme/fonts';
 
 const MAJORS = [
     'Ingeniería en Sistemas Computacionales',
@@ -188,7 +189,7 @@ const styles = StyleSheet.create({
         position: 'relative',
     },
     avatar: { width: '100%', height: '100%', borderRadius: 50 },
-    avatarText: { fontSize: 36, fontWeight: '800', color: colors.primary },
+    avatarText: { fontSize: 36, fontWeight: '800', fontFamily: fontFor('800'), color: colors.primary },
     lockIcon: {
         position: 'absolute',
         bottom: 2,
@@ -214,7 +215,7 @@ const styles = StyleSheet.create({
         paddingVertical: 6,
         borderRadius: 20,
     },
-    readOnlyText: { fontSize: 12, color: colors.textMuted, fontWeight: '600' },
+    readOnlyText: { fontSize: 12, color: colors.textMuted, fontWeight: '600', fontFamily: fontFor('600') },
 
     section: { marginBottom: 24 },
     sectionTitle: {
@@ -239,8 +240,8 @@ const styles = StyleSheet.create({
         backgroundColor: colors.primary + '15',
         borderColor: colors.primary,
     },
-    chipText: { fontSize: 12, color: colors.textSecondary },
-    chipTextActive: { color: colors.primary, fontWeight: '700' },
+    chipText: { fontSize: 12, fontFamily: fontFor(), color: colors.textSecondary },
+    chipTextActive: { color: colors.primary, fontWeight: '700', fontFamily: fontFor('700') },
 
     saveBtn: { marginTop: 12 },
 });

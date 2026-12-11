@@ -21,11 +21,15 @@ npx tsc --noEmit          # type-check (no lint script exists)
 npm run build:web         # expo export --platform web + scripts/postbuild.js -> dist/
 npm run test:rules        # firestore.rules tests (firestore-tests/) on the Firestore emulator; needs Java
 npm run deploy:rules      # publish firestore.rules to the Firebase project (needs `firebase login`)
+npm run emulators         # local Auth + Firestore emulators (leave running)
+npm run seed:emulators    # sample school, users (password demo1234), products and a chat
+npm run web:emulators     # web app wired to the emulators (no .env needed)
 node scripts/schools.js   # manage schools/domains/admin roles (needs GOOGLE_APPLICATION_CREDENTIALS); see file header
 ```
 
 - Copy `.env.template` to `.env` and fill in the `EXPO_PUBLIC_FIREBASE_*` values. `src/config/firebase.ts` reads them.
-- Jest only picks up `**/__tests__/**/*.test.ts`. Tests cover the pure utils in `src/utils/` (validators, text, productFilters). Code that imports Firebase or React Native isn't unit-tested.
+- Jest only picks up `**/__tests__/**/*.test.ts`. Tests cover pure modules in `src/utils/` and `src/theme/` (including a WCAG contrast check of the palette). Code that imports Firebase or React Native isn't unit-tested.
+- To review UI changes, use the emulator workflow above: seeded accounts are listed in `scripts/seed-emulators.js`.
 - Vercel deploys with `npm run build:web` and serves from `dist`, with SPA rewrites and a strict CSP in `vercel.json`. If a new external origin is added (APIs, images, scripts), the CSP must be updated or the web build will block it.
 
 ## Architecture
@@ -66,7 +70,14 @@ node scripts/schools.js   # manage schools/domains/admin roles (needs GOOGLE_APP
 
 **Cross-platform UI:**
 - Use `utils/crossPlatformAlert.ts` (`showAlert`, `showConfirm`, `showImageSourcePicker`) instead of `Alert.alert` directly, because RN `Alert` doesn't work on web. Use `useToast()` from `ToastContext` for transient feedback.
-- Colors and typography come from `src/theme/`. The primary color is `#003366`.
+
+**Design system** (brief: `docs/design/hybrid-ui.md`; implementation: `docs/design/design-system.md`). For UI work, also load the `frontend-design`, `design:*` and `ui-ux-behaves:*` skills, as the brief requires.
+- Flat by default: surfaces separate with a 1px `colors.border`, not shadows. Glass (`components/ui/GlassSurface`) is only for layers floating over moving content (mobile tab bar, sticky action bars, sheets and dialogs).
+- Tokens live in `src/theme/`: `colors` (+ `glass`), `typography`, `tokens.ts` (`spacing`, `radius` by hierarchy, `motion`, `elevation`, `focusRing`, `layout`). Avoid new hex literals. `accent` gold is a fill only (price tag, "Vender"), always with `primary` text on it.
+- Font is Archivo, loaded in `_layout.tsx`. On native each weight is its own family, so every text style needs `fontFamily: fontFor(weight)` next to `fontWeight`, or a `typography.presets` spread.
+- Use `AppButton` / `AppInput` (they handle hover, focus, pressed, disabled, loading and error states). Interactive elements need `accessibilityRole` and a label; icon-only buttons need `accessibilityLabel`.
+- Copy is sentence case (no all-caps labels, no Title Case, no emojis in UI). Format money with `formatPrice` (never `toFixed`) and conditions with `constants/products.ts`.
+- Tab screens on Android/mobile web sit under a floating bar: pad the end of their scroll with `useTabBarSpace()`. Respect `useReducedMotion()` for decorative animation.
 - PWA: `public/` (manifest, icon) isn't copied by the Expo export, so `scripts/postbuild.js` copies it into `dist/` and injects manifest, apple-touch-icon, viewport, and safe-area CSS into `dist/index.html`. Keep that in sync with the `<Head>` block in `src/app/_layout.tsx` and with `src/app/+html.tsx`.
 
-**Ignore:** `src_backup/`, `scripts_backup/` (except as reference), `.gitignore_backup`, and the `docs/` presentation and report files are legacy or academic material, not part of the build.
+**Ignore:** `src_backup/`, `scripts_backup/` (except as reference), `.gitignore_backup`, and the `docs/` presentation and report files are legacy or academic material, not part of the build (`docs/design/` is current).
