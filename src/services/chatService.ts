@@ -195,7 +195,7 @@ export async function sendMessage(
 /** Subscribe to all chats where the user is a participant */
 export function subscribeToChats(
     userId: string,
-    callback: (chats: Chat[]) => void,
+    callback: (chats: Chat[], hasError?: boolean) => void,
 ): () => void {
     const q = query(
         collection(db, CHATS),
@@ -219,14 +219,14 @@ export function subscribeToChats(
         callback(chats);
     }, (err) => {
         logger.error('subscribeToChats error:', err);
-        callback([]);
+        callback([], true);
     });
 }
 
 /** Subscribe to messages inside a specific chat, ordered by createdAt */
 export function subscribeToMessages(
     chatId: string,
-    callback: (messages: ChatMessage[]) => void,
+    callback: (messages: ChatMessage[], hasError?: boolean) => void,
 ): () => void {
     const q = query(
         collection(db, CHATS, chatId, MESSAGES),
@@ -245,7 +245,7 @@ export function subscribeToMessages(
         callback(messages);
     }, (err) => {
         logger.error('subscribeToMessages error:', err);
-        callback([]);
+        callback([], true);
     });
 }
 
