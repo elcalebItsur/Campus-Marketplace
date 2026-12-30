@@ -18,7 +18,12 @@
     "web:emulators": "node scripts/web-emulators.js",
     "go:emulators": "node scripts/go-emulators.js",
     "deploy:rules": "npx -y firebase-tools@15.39.0 deploy --only firestore:rules",
-    "deploy:indexes": "npx -y firebase-tools@15.39.0 deploy --only firestore:indexes"
+    "deploy:indexes": "npx -y firebase-tools@15.39.0 deploy --only firestore:indexes",
+    "eas-build-post-install": "node scripts/check-build-env.js",
+    "build:android:preview": "npx -y eas-cli@28.4.1 build --platform android --profile preview",
+    "build:ios:simulator": "npx -y eas-cli@28.4.1 build --platform ios --profile simulator",
+    "build:android": "npx -y eas-cli@28.4.1 build --platform android --profile production",
+    "build:ios": "npx -y eas-cli@28.4.1 build --platform ios --profile production"
   },
   "dependencies": {
     "@expo-google-fonts/archivo": "^0.4.2",
