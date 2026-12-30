@@ -22,6 +22,7 @@ npm run build:web         # expo export --platform web + scripts/postbuild.js ->
 npm run test:rules        # firestore.rules tests (firestore-tests/) on the Firestore emulator; needs Java
 npm run deploy:rules      # publish firestore.rules to the Firebase project (needs `firebase login`)
 npm run deploy:indexes    # publish firestore.indexes.json (the home catalog query needs it)
+npm run build:android:preview   # EAS cloud build (APK); also build:ios:simulator, build:android, build:ios. Setup in README (EAS section)
 npm run emulators         # local Auth + Firestore emulators (leave running)
 npm run seed:emulators    # sample school, users (password demo1234), products and a chat
 node scripts/seed-emulators.js --many   # same, plus 100 extra products to test catalog pagination
@@ -36,6 +37,7 @@ node scripts/schools.js   # manage schools/domains/admin roles (needs GOOGLE_APP
 - Jest only picks up `**/__tests__/**/*.test.ts`. Tests cover pure modules in `src/utils/` and `src/theme/` (including a WCAG contrast check of the palette). Code that imports Firebase or React Native isn't unit-tested.
 - To review UI changes, use the emulator workflow above: seeded accounts are listed in `scripts/seed-emulators.js`.
 - Expo Go: phone and PC on the same Wi-Fi; allow ports 8081, 9099 and 8080 through the PC firewall. Google sign-in doesn't work in Expo Go (the login screen falls back to email and password there). Check native bundling with `npx expo export --platform android --platform ios`.
+- Native builds use EAS (`eas.json`: `preview` APK, `simulator`, `production` with remote auto-increment). `.env` isn't uploaded; variables live in EAS environments (`eas env:push`). The `eas-build-post-install` hook runs `scripts/check-build-env.js`, which fails the build if Firebase variables are missing or `EXPO_PUBLIC_USE_EMULATORS=1`.
 - Vercel deploys with `npm run build:web` and serves from `dist`, with SPA rewrites and a strict CSP in `vercel.json`. If a new external origin is added (APIs, images, scripts), the CSP must be updated or the web build will block it.
 
 ## Architecture

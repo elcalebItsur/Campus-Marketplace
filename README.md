@@ -159,6 +159,43 @@ Simplemente vincula este repositorio a tu panel de **Vercel** y la plataforma de
 
 ---
 
+## 📦 Builds para Android e iOS (EAS)
+
+Las apps nativas se compilan en la nube con **EAS Build** (`eas.json`). Necesitas una cuenta gratuita de [Expo](https://expo.dev); para iOS en un iPhone real o en la App Store, además, una cuenta de Apple Developer.
+
+### Primera vez
+
+```bash
+npx eas-cli@28.4.1 login
+npx eas-cli@28.4.1 init
+```
+
+`init` crea el proyecto en Expo y agrega `extra.eas.projectId` y `owner` a `app.json`: haz commit de ese cambio.
+
+El `.env` no se sube a EAS (está en `.gitignore`), así que carga las variables en cada entorno de EAS:
+
+```bash
+npx eas-cli@28.4.1 env:push --environment preview --path .env
+npx eas-cli@28.4.1 env:push --environment production --path .env
+```
+
+Si tu `.env` tiene `EXPO_PUBLIC_USE_EMULATORS`, quítala antes de subirlo. El build se detiene con un mensaje claro si faltan las variables de Firebase (`scripts/check-build-env.js`).
+
+### Perfiles
+
+| Comando | Perfil | Resultado |
+|---|---|---|
+| `npm run build:android:preview` | `preview` | APK para instalar directo en Android y compartir por enlace |
+| `npm run build:ios:simulator` | `simulator` | App para el simulador de iOS (no requiere cuenta de Apple) |
+| `npm run build:android` | `production` | AAB para Google Play |
+| `npm run build:ios` | `production` | Build para TestFlight / App Store |
+
+La versión de compilación (`versionCode` / `buildNumber`) la lleva EAS y sube sola en cada build de producción. El identificador de la app es `com.marketplace.itsur` (`app.json`); no se puede cambiar después de publicarla en las tiendas.
+
+Para el inicio con Google en las apps nativas hacen falta `EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID` y `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`; sin ellas la app funciona y el botón de Google pide entrar con correo y contraseña.
+
+---
+
 ## 🤝 Contribuidores
 
 Este proyecto fue desarrollado con dedicación por estudiantes del **ITSUR**:
