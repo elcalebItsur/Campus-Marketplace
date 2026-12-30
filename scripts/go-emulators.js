@@ -59,7 +59,6 @@ const env = {
     EXPO_PUBLIC_FIREBASE_API_KEY: 'demo-key',
     EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN: 'localhost',
     EXPO_PUBLIC_FIREBASE_APP_ID: 'demo-app',
-    EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || 'demo.apps.googleusercontent.com',
 };
 
 const web = args.includes('--web');

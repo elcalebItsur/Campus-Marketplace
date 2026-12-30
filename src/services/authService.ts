@@ -150,7 +150,7 @@ export async function loginWithGoogleWeb(): Promise<{ user?: User; error?: strin
 }
 
 /**
- * Login con Google — Version Nativa (recibe un idToken de expo-auth-session).
+ * Login con Google — versión nativa (recibe el idToken del SDK de Google, ver hooks/useGoogleSignIn).
  * Se llama desde el componente Login después de obtener el token.
  */
 export async function loginWithGoogleNative(idToken: string): Promise<{ user?: User; error?: string }> {

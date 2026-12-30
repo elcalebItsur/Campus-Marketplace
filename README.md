@@ -192,7 +192,24 @@ Si tu `.env` tiene `EXPO_PUBLIC_USE_EMULATORS`, quítala antes de subirlo. El bu
 
 La versión de compilación (`versionCode` / `buildNumber`) la lleva EAS y sube sola en cada build de producción. El identificador de la app es `com.marketplace.itsur` (`app.json`); no se puede cambiar después de publicarla en las tiendas.
 
-Para el inicio con Google en las apps nativas hacen falta `EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID` y `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`; sin ellas la app funciona y el botón de Google pide entrar con correo y contraseña.
+### Inicio con Google en Android e iOS
+
+En web se usa el popup de Firebase y no hay nada que configurar. Las apps nativas usan el SDK de Google (`@react-native-google-signin/google-signin`), que **no funciona en Expo Go**, solo en builds de EAS. Sin esta configuración la app funciona igual y el botón de Google pide entrar con correo y contraseña.
+
+1. **Web client ID** (lo usan Android e iOS): Firebase → Authentication → Sign-in method → Google → *Configuración del SDK web* → copia el *ID de cliente web* en `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`.
+2. **Android**: haz un build (`npm run build:android:preview`) y obtén la huella SHA-1 de la llave con que firma EAS:
+   ```bash
+   npx eas-cli@28.4.1 credentials --platform android
+   ```
+   En Firebase → Configuración del proyecto → *Tus apps*, agrega una app de Android con el paquete `com.marketplace.itsur` y pega esa SHA-1 (no hace falta descargar `google-services.json`). Si publicas en Google Play, agrega también la SHA-1 de *Firma de apps* de Play Console.
+3. **iOS**: en Firebase agrega una app de iOS con el bundle `com.marketplace.itsur`. En Google Cloud → APIs y servicios → Credenciales aparece su *iOS client*; copia su ID en `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`. `app.config.js` calcula con él el esquema de URL que necesita iOS.
+4. Sube las variables y vuelve a compilar (las variables entran al build, no basta con reiniciar la app):
+   ```bash
+   npx eas-cli@28.4.1 env:push --environment preview --path .env
+   npm run build:android:preview
+   ```
+
+Si al tocar el botón aparece "El inicio con Google no está bien configurado", casi siempre falta registrar la SHA-1 del build en Firebase.
 
 ---
 
