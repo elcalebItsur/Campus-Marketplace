@@ -20,6 +20,8 @@ import {
     getCountFromServer,
     getDoc,
     getDocs,
+    limit,
+    orderBy,
     increment,
     query,
     serverTimestamp,
@@ -288,6 +290,16 @@ describe('products', () => {
     test('miembro lista productos activos', async () => {
         await assertSucceeds(getDocs(query(collection(db(ALICE), 'products'), where('schoolId', '==', ITSUR), where('status', '==', 'active'))));
         await assertSucceeds(getDocs(query(collection(db(BOB), 'products'), where('schoolId', '==', ITSUR), where('sellerId', '==', BOB))));
+    });
+
+    test('miembro pagina el catálogo por fecha (consulta del inicio)', async () => {
+        const page = (uid: string, school: string) => query(
+            collection(db(uid), 'products'),
+            where('schoolId', '==', school), where('status', '==', 'active'),
+            orderBy('createdAt', 'desc'), limit(40),
+        );
+        await assertSucceeds(getDocs(page(ALICE, ITSUR)));
+        await assertFails(getDocs(page(ALICE, OTRA)));
     });
 
     test('cuenta sin perfil no ve productos', async () => {

@@ -14,6 +14,7 @@ import {
     runTransaction,
     Timestamp,
     limit,
+    orderBy,
 } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import { Product, ProductStatus } from '@/types/product';
@@ -99,28 +100,69 @@ export const getMyProducts = async (userId: string, schoolId: string): Promise<P
 
 // ─── Real-time Subscriptions ──────────────────────────────────────────────────
 
-/** Subscribe to active products of a school */
+/** Cuántos productos más se cargan cada vez que el catálogo pide otra página */
+export const PRODUCTS_PAGE_SIZE = 40;
+
+/** Tope de la consulta de respaldo (sin orden en el servidor) */
+const LEGACY_LIMIT = 200;
+
+export interface ProductsPageInfo {
+    /** Puede haber más productos además de los cargados */
+    hasMore: boolean;
+    hasError?: boolean;
+}
+
+/**
+ * Suscribe al catálogo de una escuela, del más reciente al más antiguo,
+ * con los primeros `maxItems` productos. Para cargar otra página se vuelve
+ * a suscribir con un `maxItems` mayor (así la lista sigue en tiempo real).
+ *
+ * Usa el índice compuesto schoolId + status + createdAt (firestore.indexes.json).
+ * Si el índice todavía no está publicado (failed-precondition), cae a la
+ * consulta anterior: hasta 200 productos ordenados en el cliente.
+ */
 export const subscribeToProducts = (
     schoolId: string,
-    callback: (products: Product[], hasError?: boolean) => void
+    maxItems: number,
+    callback: (products: Product[], info: ProductsPageInfo) => void
 ): () => void => {
-    const q = query(
-        collection(db, COLLECTION),
+    const base = [
         where('schoolId', '==', schoolId),
         where('status', '==', 'active'),
-        limit(200)
-    );
+    ] as const;
+    let unsubscribe: () => void = () => { };
+    let cancelled = false;
 
-    return onSnapshot(q, (snap) => {
-        const products = snap.docs.map(mapProduct);
-        const sorted = products.sort((a, b) =>
-            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-        );
-        callback(sorted);
+    const subscribeLegacy = () => {
+        const q = query(collection(db, COLLECTION), ...base, limit(LEGACY_LIMIT));
+        unsubscribe = onSnapshot(q, (snap) => {
+            const products = snap.docs.map(mapProduct).sort((a, b) =>
+                new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+            );
+            callback(products, { hasMore: false });
+        }, (err) => {
+            logger.error('subscribeToProducts (respaldo) error:', err);
+            callback([], { hasMore: false, hasError: true });
+        });
+    };
+
+    const q = query(collection(db, COLLECTION), ...base, orderBy('createdAt', 'desc'), limit(maxItems));
+    unsubscribe = onSnapshot(q, (snap) => {
+        callback(snap.docs.map(mapProduct), { hasMore: snap.size >= maxItems });
     }, (err) => {
+        if ((err as { code?: string }).code === 'failed-precondition' && !cancelled) {
+            logger.warn('Falta el índice de products (schoolId, status, createdAt); usando la consulta sin paginar');
+            subscribeLegacy();
+            return;
+        }
         logger.error('subscribeToProducts error:', err);
-        callback([], true);
+        callback([], { hasMore: false, hasError: true });
     });
+
+    return () => {
+        cancelled = true;
+        unsubscribe();
+    };
 };
 
 /** Subscribe to a specific product by ID */

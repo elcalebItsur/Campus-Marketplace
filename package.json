@@ -17,7 +17,8 @@
     "seed:emulators": "node scripts/seed-emulators.js",
     "web:emulators": "node scripts/web-emulators.js",
     "go:emulators": "node scripts/go-emulators.js",
-    "deploy:rules": "npx -y firebase-tools@15.39.0 deploy --only firestore:rules"
+    "deploy:rules": "npx -y firebase-tools@15.39.0 deploy --only firestore:rules",
+    "deploy:indexes": "npx -y firebase-tools@15.39.0 deploy --only firestore:indexes"
   },
   "dependencies": {
     "@expo-google-fonts/archivo": "^0.4.2",

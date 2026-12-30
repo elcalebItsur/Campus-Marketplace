@@ -3,12 +3,13 @@ import {
     View, StyleSheet,
     Text, TouchableOpacity, ScrollView, RefreshControl,
     TextInput, useWindowDimensions, Platform, Image, Modal, Pressable,
+    NativeSyntheticEvent, NativeScrollEvent,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { Product } from '@/types/product';
-import { subscribeToProducts } from '@/services/productService';
+import { subscribeToProducts, PRODUCTS_PAGE_SIZE } from '@/services/productService';
 import { ProductCard } from '@/components/product/ProductCard';
 import { colors } from '@/theme/colors';
 import { typography } from '@/theme/typography';
@@ -50,6 +51,9 @@ export default function HomeScreen() {
     const [refreshing, setRefreshing] = useState(false);
     const [loadError, setLoadError] = useState(false);
     const [refreshKey, setRefreshKey] = useState(0);
+    const [maxItems, setMaxItems] = useState(PRODUCTS_PAGE_SIZE);
+    const [hasMore, setHasMore] = useState(false);
+    const [loadingMore, setLoadingMore] = useState(false);
     const [activeCategory, setActiveCategory] = useState<string>('Todos');
     const [showMarketplace, setShowMarketplace] = useState(false);
     const [gridWidth, setGridWidth] = useState(0);
@@ -75,23 +79,40 @@ export default function HomeScreen() {
 
     useEffect(() => {
         if (!schoolId) return;
-        setLoading(true);
         setLoadError(false);
-        const unsubscribe = subscribeToProducts(schoolId, (data, hasError) => {
+        const unsubscribe = subscribeToProducts(schoolId, maxItems, (data, { hasMore: more, hasError }) => {
             setProducts(data);
+            setHasMore(more);
             setLoadError(Boolean(hasError));
             setLoading(false);
+            setLoadingMore(false);
             setRefreshing(false);
         });
 
         return () => unsubscribe();
-    }, [refreshKey, schoolId]);
+    }, [refreshKey, schoolId, maxItems]);
 
     const handleRefresh = () => {
         setRefreshing(true);
         setLoading(true);
         setLoadError(false);
+        setMaxItems(PRODUCTS_PAGE_SIZE);
         setRefreshKey(current => current + 1);
+    };
+
+    // Pide la siguiente página; la suscripción se renueva con más productos
+    const loadMore = () => {
+        if (!hasMore || loadingMore || loading || loadError) return;
+        setLoadingMore(true);
+        setMaxItems(current => current + PRODUCTS_PAGE_SIZE);
+    };
+
+    // Carga la siguiente página cuando faltan ~2 pantallas para el final
+    const handleScroll = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+        const { layoutMeasurement, contentOffset, contentSize } = nativeEvent;
+        if (layoutMeasurement.height + contentOffset.y >= contentSize.height - layoutMeasurement.height * 2) {
+            loadMore();
+        }
     };
 
     const normalize = (s: string) =>
@@ -112,6 +133,12 @@ export default function HomeScreen() {
     if (selectedCondition) activeFilters.push(CONDITION_LABELS[selectedCondition as keyof typeof CONDITION_LABELS] || selectedCondition);
     const hasActiveFilters = activeFilters.length > 0;
     const categoryMatches = CATEGORIES.filter(c => c.label !== 'Todos' && c.label !== activeCategory && normalize(c.label).includes(normalize(searchQuery)));
+    const productWord = (n: number) => (n === 1 ? 'producto' : 'productos');
+    const countLabel = hasMore
+        ? (hasActiveFilters
+            ? `${filteredProducts.length} ${productWord(filteredProducts.length)} en ${activeFilters.join(', ')}, entre los ${products.length} más recientes`
+            : `Los ${products.length} productos más recientes`)
+        : `${filteredProducts.length} ${productWord(filteredProducts.length)}${hasActiveFilters ? ` en ${activeFilters.join(', ')}` : ''}`;
     const priceRangeError = minPrice && maxPrice && parseFloat(minPrice) > parseFloat(maxPrice)
         ? 'El precio mínimo es mayor que el máximo; no habrá resultados.'
         : null;
@@ -164,6 +191,8 @@ export default function HomeScreen() {
         <View style={styles.root}>
             <ScrollView 
                 showsVerticalScrollIndicator={false}
+                onScroll={handleScroll}
+                scrollEventThrottle={200}
                 refreshControl={
                     <RefreshControl
                         refreshing={refreshing}
@@ -365,8 +394,7 @@ export default function HomeScreen() {
                             {!loading && (
                                 <View style={styles.searchResultsBanner}>
                                     <Text style={styles.searchResultsText}>
-                                        {filteredProducts.length} {filteredProducts.length === 1 ? 'producto' : 'productos'}
-                                        {hasActiveFilters ? ` en ${activeFilters.join(', ')}` : ''}
+                                        {countLabel}
                                     </Text>
                                     {hasActiveFilters && (
                                         <TouchableOpacity onPress={clearFilters} accessibilityRole="button" hitSlop={10}>
@@ -400,9 +428,11 @@ export default function HomeScreen() {
                                         <EmptyState
                                             icon="search-outline"
                                             title="Nada coincide con tu búsqueda"
-                                            body={products.length
-                                                ? `Hay ${products.length} ${products.length === 1 ? 'producto publicado' : 'productos publicados'}, pero ninguno con ${activeFilters.join(', ')}.`
-                                                : 'Todavía no hay productos publicados en tu escuela.'}
+                                            body={!products.length
+                                                ? 'Todavía no hay productos publicados en tu escuela.'
+                                                : hasMore
+                                                    ? `Entre los ${products.length} productos más recientes no hay ninguno con ${activeFilters.join(', ')}. Carga más para buscar en los anteriores.`
+                                                    : `Hay ${products.length} ${products.length === 1 ? 'producto publicado' : 'productos publicados'}, pero ninguno con ${activeFilters.join(', ')}.`}
                                             actionLabel="Quitar filtros"
                                             onAction={clearFilters}
                                         />
@@ -428,6 +458,21 @@ export default function HomeScreen() {
                                         ))}
                                     </View>
                                 )}
+
+                                {!loading && !loadError && hasMore ? (
+                                    <View style={styles.loadMore}>
+                                        <AppButton
+                                            title={loadingMore ? 'Cargando más productos' : 'Cargar más productos'}
+                                            variant="secondary"
+                                            onPress={loadMore}
+                                            loading={loadingMore}
+                                            fullWidth={false}
+                                            accessibilityHint={`Se muestran ${products.length}. Agrega los ${PRODUCTS_PAGE_SIZE} anteriores.`}
+                                        />
+                                    </View>
+                                ) : !loading && !loadError && products.length > PRODUCTS_PAGE_SIZE ? (
+                                    <Text style={styles.endOfList}>Ya viste todo el catálogo.</Text>
+                                ) : null}
                             </View>
                         </View>
 
@@ -742,6 +787,17 @@ const styles = StyleSheet.create({
     clearFiltersText: {
         ...typography.presets.label,
         color: colors.primary,
+    },
+    loadMore: {
+        paddingHorizontal: spacing.lg,
+        paddingTop: spacing.lg,
+        alignItems: 'center',
+    },
+    endOfList: {
+        ...typography.presets.caption,
+        color: colors.textSecondary,
+        textAlign: 'center',
+        paddingTop: spacing.lg,
     },
     categoriesSection: {
         paddingTop: spacing.md,
