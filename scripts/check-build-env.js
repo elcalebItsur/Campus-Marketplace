@@ -14,7 +14,9 @@ const REQUIRED = [
     'EXPO_PUBLIC_FIREBASE_PROJECT_ID',
     'EXPO_PUBLIC_FIREBASE_APP_ID',
 ];
-const OPTIONAL = ['EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID', 'EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID'];
+// Google nativo: Android usa el client id web; iOS además el de iOS (ver hooks/useGoogleSignIn.ts)
+const platform = process.env.EAS_BUILD_PLATFORM;
+const OPTIONAL = ['EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID', ...(platform === 'android' ? [] : ['EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID'])];
 
 const env = process.env.EAS_BUILD_PROFILE || 'local';
 const missing = REQUIRED.filter((k) => !process.env[k]);

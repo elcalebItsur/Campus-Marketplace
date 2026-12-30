@@ -13,10 +13,6 @@ const env = {
     EXPO_PUBLIC_FIREBASE_API_KEY: 'demo-key',
     EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN: 'localhost',
     EXPO_PUBLIC_FIREBASE_APP_ID: 'demo-app',
-    // El botón de Google necesita un client id para montarse; con emuladores no se usa.
-    EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || 'demo.apps.googleusercontent.com',
-    EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID || 'demo.apps.googleusercontent.com',
-    EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID: process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID || 'demo.apps.googleusercontent.com',
 };
 
 const child = spawn('npx', ['expo', 'start', '--web', ...process.argv.slice(2)], {
