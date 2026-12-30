@@ -152,7 +152,14 @@ function ExternalCard({ external, admin }: { external: User; admin: User }) {
             {state === 'pending' && (
                 <>
                     {idImage === undefined ? (
-                        <TouchableOpacity style={styles.idBtn} onPress={loadId} disabled={loadingId}>
+                        <TouchableOpacity
+                            style={styles.idBtn}
+                            onPress={loadId}
+                            disabled={loadingId}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Ver identificación de ${external.displayName}`}
+                            accessibilityState={{ disabled: loadingId, busy: loadingId }}
+                        >
                             {loadingId
                                 ? <ActivityIndicator color={colors.primary} />
                                 : <><Ionicons name="id-card-outline" size={18} color={colors.primary} /><Text style={styles.idBtnText}>Ver identificación</Text></>}
