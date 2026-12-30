@@ -21,8 +21,10 @@ npx tsc --noEmit          # type-check (no lint script exists)
 npm run build:web         # expo export --platform web + scripts/postbuild.js -> dist/
 npm run test:rules        # firestore.rules tests (firestore-tests/) on the Firestore emulator; needs Java
 npm run deploy:rules      # publish firestore.rules to the Firebase project (needs `firebase login`)
+npm run deploy:indexes    # publish firestore.indexes.json (the home catalog query needs it)
 npm run emulators         # local Auth + Firestore emulators (leave running)
 npm run seed:emulators    # sample school, users (password demo1234), products and a chat
+node scripts/seed-emulators.js --many   # same, plus 100 extra products to test catalog pagination
 npm run web:emulators     # web app wired to the emulators (no .env needed)
 npm run go                # Expo Go on a phone with the real Firebase project (.env)
 npm run emulators:lan     # emulators listening on the LAN (0.0.0.0) so a phone can reach them
@@ -70,6 +72,7 @@ node scripts/schools.js   # manage schools/domains/admin roles (needs GOOGLE_APP
 **Data model specifics:**
 - **Images are not stored in Firebase Storage.** `storageService.uploadImage` resizes and compresses the image to an 800px-wide JPEG and returns a `data:` base64 URI, which is stored inline in Firestore documents. `deleteImageByUrl` is a no-op. Keep image sizes small because of the Firestore document size limit.
 - **Chats:** there is one chat per user pair, with ID `buildChatId(a, b)` (the sorted UIDs joined by `_`), regardless of product. The current product's info is overwritten on the chat doc. Messages live in the `messages` subcollection. Sending a message also creates a notification via `notificationService`.
+- **Catalog pagination:** `subscribeToProducts(schoolId, maxItems, cb)` orders by `createdAt` desc with the composite index in `firestore.indexes.json`; the home screen raises `maxItems` by `PRODUCTS_PAGE_SIZE` (40) on scroll or "Cargar más". Search and filters run client-side over the loaded products only. If the index is missing it falls back to the old unordered 200-product query.
 - Other collections are `products`, `transactions`, `reviews`, `reports`, `notifications`, `invitations`, `verifications`, and `users` (see `docs/Arquitectura_Base_de_Datos.md` for the intended schema). Transactions, reviews, and the stock reduction in `productService.reduceProductStock` are linked: a completed sale updates stock, and the buyer can review the seller.
 
 **Cross-platform UI:**

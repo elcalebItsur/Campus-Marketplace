@@ -11,6 +11,8 @@
  *   alumna@alumnos.itsur.edu.mx   estudiante con productos y chats
  *   admin@itsur.edu.mx            admin de la escuela (entra por /auth/admin-login)
  *   externo@gmail.com             externo pendiente de aprobación
+ *
+ * Con --many agrega 100 productos más para probar la paginación del catálogo.
  */
 const PROJECT = 'demo-marketplace';
 process.env.FIRESTORE_EMULATOR_HOST ||= '127.0.0.1:8080';
@@ -104,8 +106,25 @@ async function main() {
             id: `demo${i + 1}`, title, description, price, category, condition,
             images: image ? [image] : [], sellerId: uid[seller], sellerName: s.displayName,
             schoolId: SCHOOL, status: 'active', stock: 1, location: 'Edificio A', viewCount: 12 + i * 7,
-            createdAt: iso(i * 180 + 20),
+            // Timestamp, como lo guarda la app: el catálogo ordena por este campo
+            createdAt: Timestamp.fromMillis(now - (i * 180 + 20) * 60_000),
         });
+    }
+
+    if (process.argv.includes('--many')) {
+        const batch = db.batch();
+        for (let i = 0; i < 100; i++) {
+            const [seller, title, , price, category, condition, image] = PRODUCTS[i % PRODUCTS.length];
+            const s = USERS.find((u) => u.key === seller);
+            batch.set(db.doc(`products/extra${i + 1}`), {
+                id: `extra${i + 1}`, title: `${title} (#${i + 1})`, description: 'Producto de relleno para probar la paginación.',
+                price, category, condition, images: image ? [image] : [], sellerId: uid[seller], sellerName: s.displayName,
+                schoolId: SCHOOL, status: 'active', stock: 1, location: 'Edificio B', viewCount: 0,
+                // Más antiguos que los productos de ejemplo
+                createdAt: Timestamp.fromMillis(now - (2 * 24 * 60 + i * 60) * 60_000),
+            });
+        }
+        await batch.commit();
     }
 
     // Un chat de la alumna con Beto sobre el libro de cálculo
