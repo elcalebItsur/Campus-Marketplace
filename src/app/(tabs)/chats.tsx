@@ -12,6 +12,7 @@ import { Chat } from '@/types/chat';
 import { subscribeToChats, markChatAsRead } from '@/services/chatService';
 import { formatPrice } from '@/utils/text';
 import { useTabBarSpace } from '@/hooks/useTabBarSpace';
+import { PushPermissionCard } from '@/components/notifications/PushPermissionCard';
 
 function formatTime(iso: string): string {
     const d = new Date(iso);
@@ -98,11 +99,14 @@ export default function ChatsScreen() {
             style={styles.list}
             contentContainerStyle={[styles.listContent, { paddingBottom: tabBarSpace }]}
             ListHeaderComponent={
-                <Text style={styles.summary} accessibilityLiveRegion="polite">
-                    {unreadTotal > 0
-                        ? `${unreadTotal} ${unreadTotal === 1 ? 'conversación sin leer' : 'conversaciones sin leer'}`
-                        : `${chats.length} ${chats.length === 1 ? 'conversación' : 'conversaciones'}`}
-                </Text>
+                <>
+                    <PushPermissionCard />
+                    <Text style={styles.summary} accessibilityLiveRegion="polite">
+                        {unreadTotal > 0
+                            ? `${unreadTotal} ${unreadTotal === 1 ? 'conversación sin leer' : 'conversaciones sin leer'}`
+                            : `${chats.length} ${chats.length === 1 ? 'conversación' : 'conversaciones'}`}
+                    </Text>
+                </>
             }
             renderItem={({ item, index }) => (
                 <ChatRow

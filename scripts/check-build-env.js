@@ -34,4 +34,7 @@ const noGoogle = OPTIONAL.filter((k) => !process.env[k]);
 if (noGoogle.length) {
     console.warn(`⚠ Sin ${noGoogle.join(', ')}: el botón de Google pedirá entrar con correo y contraseña.`);
 }
+if (platform === 'android' && !process.env.GOOGLE_SERVICES_JSON) {
+    console.warn('⚠ Sin GOOGLE_SERVICES_JSON: las notificaciones push no llegarán en Android (ver README).');
+}
 console.log(`✔ Variables de Firebase listas para el perfil "${env}".`);

@@ -232,6 +232,21 @@ service cloud.firestore {
           && request.resource.data.reporterId == uid();
         allow list, update, delete: if false;
       }
+
+      // Tokens de notificaciones push de los dispositivos de la persona.
+      // Solo los maneja su dueño (aunque su cuenta esté pendiente, para avisarle
+      // cuando la aprueben); la Cloud Function los lee con el Admin SDK.
+      match /pushTokens/{tokenId} {
+        allow read, delete: if signedIn() && uid() == userId;
+        allow create, update: if signedIn()
+          && uid() == userId
+          && request.resource.data.keys().hasOnly(['token', 'platform', 'updatedAt'])
+          && request.resource.data.token is string
+          && request.resource.data.token.size() <= 200
+          && request.resource.data.token.matches('^Expo(nent)?PushToken\\[.+\\]$')
+          && request.resource.data.platform in ['ios', 'android']
+          && request.resource.data.updatedAt == request.time;
+      }
     }
 
     // ─── invitations ────────────────────────────────────────────────────────

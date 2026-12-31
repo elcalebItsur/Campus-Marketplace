@@ -64,3 +64,7 @@ ui-debug.log*
 # Firebase service account keys (scripts/schools.js) — never commit
 *firebase-adminsdk*.json
 serviceAccount*.json
+
+# Configuración nativa de Firebase (se pasa a EAS como variable de tipo archivo)
+google-services.json
+GoogleService-Info.plist
