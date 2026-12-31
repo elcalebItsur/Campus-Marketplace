@@ -1,6 +1,7 @@
 /**
  * notificationService.ts — In-app notifications stored in Firestore.
- * Writes to the `notifications` collection. No push/APNs needed.
+ * Writes to the `notifications` collection. Each new doc also goes out as a push
+ * notification (Cloud Function sendPushOnNotification in functions/).
  */
 import {
     collection,

@@ -3,7 +3,7 @@
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, SectionList, Pressable, ActivityIndicator, Platform, ViewStyle } from 'react-native';
-import { useRouter, Stack } from 'expo-router';
+import { useRouter, Stack, Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/context/AuthContext';
 import { colors } from '@/theme/colors';
@@ -15,6 +15,8 @@ import { subscribeToNotifications, markNotificationRead, markAllNotificationsRea
 import { EmptyState } from '@/components/ui/EmptyState';
 import { useBottomSpace } from '@/hooks/useBottomSpace';
 import { formatDayLabel, formatRelativeTime } from '@/utils/date';
+import { notificationRoute } from '@/utils/notificationRoute';
+import { PushPermissionCard } from '@/components/notifications/PushPermissionCard';
 
 const TYPE_CONFIG: Record<NotificationType, { icon: keyof typeof Ionicons.glyphMap; fg: string; bg: string; label: string }> = {
     message: { icon: 'chatbubble-outline', fg: colors.primary, bg: colors.primaryTint, label: 'Mensaje' },
@@ -52,9 +54,8 @@ export default function NotificationsScreen() {
 
     const open = async (n: AppNotification) => {
         if (!n.isRead) markNotificationRead(n.id);
-        if (!n.relatedId) return;
-        if (n.type === 'message') router.push(`/chat/${n.relatedId}`);
-        else if (n.type === 'sold' || n.type === 'confirmed') router.push(`/products/${n.relatedId}`);
+        const route = notificationRoute(n.type, n.relatedId);
+        if (route) router.push(route as Href);
     };
 
     const markAll = unreadCount > 0 ? (
@@ -88,6 +89,7 @@ export default function NotificationsScreen() {
                     sections={sections}
                     keyExtractor={(n) => n.id}
                     stickySectionHeadersEnabled={false}
+                    ListHeaderComponent={<PushPermissionCard />}
                     contentContainerStyle={[styles.list, { paddingBottom: bottomSpace }]}
                     renderSectionHeader={({ section }) => (
                         <Text style={styles.sectionTitle} accessibilityRole="header">{section.title}</Text>

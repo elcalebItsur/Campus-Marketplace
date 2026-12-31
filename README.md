@@ -211,6 +211,29 @@ En web se usa el popup de Firebase y no hay nada que configurar. Las apps nativa
 
 Si al tocar el botón aparece "El inicio con Google no está bien configurado", casi siempre falta registrar la SHA-1 del build en Firebase.
 
+### Notificaciones push
+
+Cada documento nuevo en `notifications` (mensaje, venta, compra confirmada, cuenta aprobada) se envía como push a los teléfonos de quien lo recibe. Lo hace la Cloud Function `sendPushOnNotification` (`functions/`) con el servicio de push de Expo. La app pide permiso en contexto (en Chats y Notificaciones, no al abrirse), guarda el token del dispositivo en `users/{uid}/pushTokens` y lo borra al cerrar sesión. Al tocar una notificación se abre el chat o el producto. No funciona en web ni en Expo Go.
+
+1. **Plan Blaze** en Firebase (Cloud Functions lo requiere; el uso de este proyecto cabe en la capa gratuita).
+2. **Región**: la función usa `us-central1`. Si tu Firestore está en otra ubicación, cambia `region` en `functions/src/index.ts`. Para verla:
+   ```bash
+   gcloud firestore databases describe --format="value(locationId)"
+   ```
+3. **Publica las reglas y la función**:
+   ```bash
+   npm run deploy:rules
+   npm run deploy:functions
+   ```
+4. **Android** (las push llegan por FCM):
+   - En la app de Android de Firebase (la misma del inicio con Google) descarga `google-services.json` y súbelo a EAS como archivo (no lo subas al repo; está en `.gitignore`):
+     ```bash
+     npx eas-cli@28.4.1 env:set --name GOOGLE_SERVICES_JSON --type file --value ./google-services.json --visibility secret --environment preview --environment production
+     ```
+   - En Firebase → Configuración del proyecto → Cuentas de servicio, genera una clave privada y súbela en `npx eas-cli@28.4.1 credentials --platform android` → *Push Notifications: FCM V1*. Después borra ese archivo de tu PC; nunca lo subas al repo.
+5. **iOS**: requiere cuenta de Apple Developer; EAS crea la llave de APNs cuando haces el build de iOS (o en `eas credentials --platform ios`).
+6. Vuelve a compilar la app (`npm run build:android:preview`).
+
 ---
 
 ## 🤝 Contribuidores

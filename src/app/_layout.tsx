@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { colors } from '@/theme/colors';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { ToastProvider } from '@/context/ToastContext';
+import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { useEffect } from 'react';
 import { View, ActivityIndicator, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -11,6 +12,7 @@ import { fontFor, useAppFonts } from '@/theme/fonts';
 
 function RootLayoutNav() {
     const { user, access, isLoading } = useAuth();
+    usePushNotifications();
     const fontsReady = useAppFonts();
     const segments = useSegments();
     const router = useRouter();

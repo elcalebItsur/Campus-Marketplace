@@ -3,6 +3,7 @@ import { User } from '@/types/user';
 import { School } from '@/types/school';
 import { getSchool } from '@/services/schoolService';
 import { AccessState, getAccessState } from '@/utils/access';
+import { unregisterPushToken } from '@/services/pushService';
 import {
     loginUser,
     loginWithGoogleWeb,
@@ -121,6 +122,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
 
     const logout = async () => {
+        // Antes de cerrar sesión: las reglas solo dejan borrar el token a su dueño
+        if (user) await unregisterPushToken(user.id);
         await logoutUser();
         setUser(null);
     };

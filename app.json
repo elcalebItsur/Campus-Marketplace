@@ -62,7 +62,14 @@
           "cameraPermission": "Necesitamos acceso a tu cámara para tomar fotos de productos."
         }
       ],
-      "expo-font"
+      "expo-font",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#003366"
+        }
+      ]
     ]
   }
 }

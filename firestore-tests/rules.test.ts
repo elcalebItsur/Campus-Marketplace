@@ -748,3 +748,34 @@ describe('vigencia y reportes de externos', () => {
         await assertFails(getDoc(doc(db(EXT_OK), 'products', 'p1')));
     });
 });
+
+describe('tokens de notificaciones push', () => {
+    const TOKEN = 'ExponentPushToken[abc123]';
+    const tokenDoc = (uid: string, owner: string) => doc(db(uid), 'users', owner, 'pushTokens', 'dev1');
+    const data = (extra: Record<string, unknown> = {}) => ({ token: TOKEN, platform: 'android', updatedAt: serverTimestamp(), ...extra });
+
+    test('cada quien registra, lee y borra sus propios tokens', async () => {
+        await assertSucceeds(setDoc(tokenDoc(ALICE, ALICE), data()));
+        await assertSucceeds(getDoc(tokenDoc(ALICE, ALICE)));
+        await assertSucceeds(setDoc(tokenDoc(ALICE, ALICE), data({ platform: 'ios' })));
+        await assertSucceeds(deleteDoc(tokenDoc(ALICE, ALICE)));
+    });
+
+    test('una cuenta suspendida o pendiente puede registrar su token', async () => {
+        await assertSucceeds(setDoc(tokenDoc(SUSPENDED, SUSPENDED), data()));
+    });
+
+    test('nadie más lee ni escribe los tokens de otra persona', async () => {
+        await assertSucceeds(setDoc(tokenDoc(ALICE, ALICE), data()));
+        await assertFails(getDoc(tokenDoc(BOB, ALICE)));
+        await assertFails(setDoc(tokenDoc(BOB, ALICE), data()));
+        await assertFails(deleteDoc(tokenDoc(BOB, ALICE)));
+    });
+
+    test('solo acepta tokens de Expo con los campos esperados', async () => {
+        await assertFails(setDoc(tokenDoc(ALICE, ALICE), data({ token: 'cualquier-cosa' })));
+        await assertFails(setDoc(tokenDoc(ALICE, ALICE), data({ platform: 'web' })));
+        await assertFails(setDoc(tokenDoc(ALICE, ALICE), data({ extra: true })));
+        await assertFails(setDoc(tokenDoc(ALICE, ALICE), { ...data(), updatedAt: new Date(0) }));
+    });
+});
